@@ -111,7 +111,7 @@ public class PeriodicTaskConfiguration
     /// <param name="utcNow">The current time, in UTC.</param>
     /// <param name="serverTimeZone">The time zone of the server, in which the times of the <see cref="Timetable"/> are defined.</param>
     /// <returns>The next start time, in UTC; or <see langword="null"/>, if the timetable is empty.</returns>
-    public DateTime? GetNextStartUtc(DateTime utcNow, TimeZoneInfo serverTimeZone)
+    public virtual DateTime? GetNextStartUtc(DateTime utcNow, TimeZoneInfo serverTimeZone)
     {
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(utcNow, serverTimeZone));
         DateTime? result = null;
