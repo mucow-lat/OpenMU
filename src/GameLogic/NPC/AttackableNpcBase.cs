@@ -72,6 +72,13 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
     public static Func<AttackableNpcBase, TimeSpan, TimeSpan>? RespawnDelayOverride { get; set; }
 
     /// <summary>
+    /// Gets or sets a filter of the hits an instance takes from an attack (mu-cow): given the attacker,
+    /// the instance and the calculated hit, it returns the hit that lands (e.g. a fixed damage for a
+    /// monster that dies of a number of hits). It runs before the hit is applied; null keeps the hit.
+    /// </summary>
+    public static Func<IAttacker, AttackableNpcBase, HitInfo, HitInfo>? IncomingHitFilter { get; set; }
+
+    /// <summary>
     /// Gets the damage each player (or his pet or summon) did to this instance since it spawned, for
     /// the plugins (experience, rewards). It's cleared when it spawns again.
     /// </summary>
@@ -145,6 +152,10 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
         }
 
         var hitInfo = await attacker.CalculateDamageAsync(this, skill, isCombo, damageFactor).ConfigureAwait(false);
+        if (IncomingHitFilter is { } hitFilter)
+        {
+            hitInfo = hitFilter(attacker, this, hitInfo);
+        }
 
         if (skill?.Skill is not { } attackSkill || attackSkill.DamageType != DamageType.Fenrir)
         {
