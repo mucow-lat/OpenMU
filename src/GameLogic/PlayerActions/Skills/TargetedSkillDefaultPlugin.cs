@@ -19,6 +19,12 @@ using MUnique.OpenMU.PlugIns;
 [Guid("eb2949fb-5ed2-407e-a4e8-e3015ed5692b")]
 public class TargetedSkillDefaultPlugin : TargetedSkillPluginBase
 {
+    /// <summary>
+    /// How much wider the search around the target goes, so that walking objects, which sit in the
+    /// bucket of their walk target, are found (see <see cref="DetermineTargets"/>).
+    /// </summary>
+    private const int WalkingBucketMargin = 16;
+
     private static readonly Dictionary<short, short> SummonSkillToMonsterMapping = new()
     {
         { 30, 26 }, // Goblin
@@ -204,7 +210,19 @@ public class TargetedSkillDefaultPlugin : TargetedSkillPluginBase
             }
             else if (skill.ImplicitTargetRange > 0)
             {
-                var targetsOfTarget = targetedTarget.CurrentMap?.GetAttackablesInRange(targetedTarget.Position, skill.ImplicitTargetRange) ?? Enumerable.Empty<IAttackable>();
+                // A walking object sits in the bucket of its walk target while its position still steps
+                // towards it, so a search around the position can miss it, the explicit target too (Fire
+                // Burst did no damage to walking monsters). Search wider, keep those really in range,
+                // and always the explicit target.
+                var center = targetedTarget.Position;
+                var targetsOfTarget = (targetedTarget.CurrentMap?.GetAttackablesInRange(center, skill.ImplicitTargetRange + WalkingBucketMargin) ?? [])
+                    .Where(a => a == targetedTarget || a.IsInRange(center, skill.ImplicitTargetRange))
+                    .ToList();
+                if (!targetsOfTarget.Contains(targetedTarget))
+                {
+                    targetsOfTarget.Add(targetedTarget);
+                }
+
                 if (!player.GameContext.Configuration.AreaSkillHitsPlayer && targetedTarget is Monster)
                 {
                     return targetsOfTarget.OfType<Monster>();
