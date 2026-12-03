@@ -30,7 +30,9 @@ public class DurabilityDecayPlugIn : IPeriodicTaskPlugIn
                     // MuCow 2026-11-23: the White Wizard's Wizard's Ring (level 0) goes at 0 durability, like the
                     // transformation rings: it can't be sold, stored, traded or repaired, so it had no way out of the
                     // inventory. One already worn down to 0 goes on its next tick too.
-                    var isWizardsRing = item.Level == 0 && new ItemIdentifier(item.Definition!.Number, item.Definition.Group) == ItemConstants.WizardsRing;
+                    // MuCow 2026-12-03: the welcome Ring of Warrior (levels 1 and 2) wears down and goes at 0 as well,
+                    // at the Wizard's Ring pace: dropped at its level it gives its prize, worn out it's gone.
+                    var isWizardsRing = new ItemIdentifier(item.Definition!.Number, item.Definition.Group) == ItemConstants.WizardsRing;
                     if (item.Durability == 0.0 && isWizardsRing)
                     {
                         await player.DestroyInventoryItemAsync(item).ConfigureAwait(false);
@@ -40,12 +42,6 @@ public class DurabilityDecayPlugIn : IPeriodicTaskPlugIn
                     if (item.Durability > 0.0)
                     {
                         var identifier = new ItemIdentifier(item.Definition!.Number, item.Definition.Group);
-                        if (identifier == ItemConstants.WizardsRing && item.Level > 0)
-                        {
-                            // Rings of warrior
-                            continue;
-                        }
-
                         var isTransformationRing = item.IsTransformationRing();
                         if (attributes[Stats.IsInSafezone] < 1 || isTransformationRing || item.IsWing())
                         {

@@ -2420,7 +2420,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             var item when item == ItemConstants.Imp
                        || item == ItemConstants.DarkHorse
                        || item == ItemConstants.Fenrir => 2,
-            var item when item == ItemConstants.Dinorant => 10,
+            // MuCow: S2 wears the Dinorant like the Uniria (factor 1, xMuPP DamageSprite); OpenMU's 10 killed it in ~15 s in Icarus.
+            var item when item == ItemConstants.Dinorant => 1,
             var item when item == ItemConstants.Demon => 1.5,
             _ => 1,
         };
