@@ -106,6 +106,14 @@ public class PeriodicTaskConfiguration
     }
 
     /// <summary>
+    /// Gets how long a run which starts at the given time lasts; <see cref="TaskDuration"/> unless overridden.
+    /// </summary>
+    /// <param name="startUtc">The start of the run, in UTC.</param>
+    /// <param name="serverTimeZone">The time zone of the server.</param>
+    /// <returns>The duration of the run.</returns>
+    public virtual TimeSpan GetTaskDuration(DateTime startUtc, TimeZoneInfo serverTimeZone) => this.TaskDuration;
+
+    /// <summary>
     /// Gets the next start time of the task, according to the <see cref="Timetable"/>.
     /// </summary>
     /// <param name="utcNow">The current time, in UTC.</param>

@@ -37,6 +37,26 @@ public class HappyHourConfiguration : PeriodicTaskConfiguration
     [Display(Name = "Start days (empty = every day)", Order = 101)]
     public IList<DayOfWeek> StartDays { get; set; } = new List<DayOfWeek>();
 
+    /// <summary>
+    /// Gets or sets the days of the week on which a happy hour lasts <see cref="LongDuration"/>
+    /// instead of <see cref="PeriodicTaskConfiguration.TaskDuration"/>, in the server's time zone.
+    /// </summary>
+    [Display(Name = "Long days", Order = 102)]
+    public IList<DayOfWeek> LongDays { get; set; } = new List<DayOfWeek>();
+
+    /// <summary>
+    /// Gets or sets how long a happy hour which starts on one of the <see cref="LongDays"/> lasts.
+    /// </summary>
+    [Display(Name = "Long days duration", Order = 103)]
+    public TimeSpan LongDuration { get; set; } = TimeSpan.FromHours(1);
+
+    /// <inheritdoc />
+    public override TimeSpan GetTaskDuration(DateTime startUtc, TimeZoneInfo serverTimeZone)
+        => this.LongDays is { Count: > 0 } days
+           && days.Contains(TimeZoneInfo.ConvertTimeFromUtc(startUtc, serverTimeZone).DayOfWeek)
+            ? this.LongDuration
+            : base.GetTaskDuration(startUtc, serverTimeZone);
+
     /// <inheritdoc />
     public override bool IsItTimeToStart(TimeZoneInfo serverTimeZone)
     {

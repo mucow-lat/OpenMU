@@ -124,7 +124,7 @@ public abstract class PeriodicTaskBasePlugIn<TConfiguration, TState> : IPeriodic
 
             case PeriodicTaskState.Prepared:
                 {
-                    state.NextRunUtc = DateTime.UtcNow.Add(configuration.TaskDuration);
+                    state.NextRunUtc = DateTime.UtcNow.Add(configuration.GetTaskDuration(DateTime.UtcNow, gameContext.ServerTimeZone));
                     state.State = PeriodicTaskState.Started;
                     state.LastRunUtc = DateTime.UtcNow;
 
@@ -195,7 +195,7 @@ public abstract class PeriodicTaskBasePlugIn<TConfiguration, TState> : IPeriodic
     /// <param name="state">The current task state.</param>
     /// <returns><c>true</c> if the previous event duration has not elapsed yet; otherwise <c>false</c>.</returns>
     protected virtual bool IsPreviousEventStillRunning(TState state)
-        => state.LastRunUtc != DateTime.MinValue && state.LastRunUtc.Add(this.Configuration?.TaskDuration ?? TimeSpan.Zero) > DateTime.UtcNow;
+        => state.LastRunUtc != DateTime.MinValue && state.LastRunUtc.Add(this.Configuration?.GetTaskDuration(state.LastRunUtc, state.Context.ServerTimeZone) ?? TimeSpan.Zero) > DateTime.UtcNow;
 
     /// <summary>
     /// Called when the task should be prepared before starting it.
