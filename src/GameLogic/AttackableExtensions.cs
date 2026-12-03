@@ -288,7 +288,13 @@ public static class AttackableExtensions
 
         if (skill != null)
         {
-            var multiplier = attacker.Attributes[Stats.SkillMultiplier];
+            // MuCow: the Magic Gladiator's x2 is for his sword skills only. The original (xMuPP
+            // CAttack::Attack, GetAttackDamageWizard) gives his spells (Evil Spirit, Flame, Lightning...)
+            // the wizard's formula with no multiplier; OpenMU doubled them too, so a gladiator with
+            // half a wizard's energy hit as hard as the wizard.
+            var multiplier = damageType == DamageType.Wizardry && attacker is Player { SelectedCharacter.CharacterClass: { } attackerClass } && IsMagicGladiator(attackerClass)
+                ? 1f
+                : attacker.Attributes[Stats.SkillMultiplier];
 
             if (skill.EnsureSkillAttributes(attacker.Attributes) is { } skillAttributes)
             {
@@ -872,6 +878,11 @@ public static class AttackableExtensions
 
         return result;
     }
+
+    /// <summary>
+    /// MuCow: whether the class is the Magic Gladiator (12) or the Duel Master (13).
+    /// </summary>
+    internal static bool IsMagicGladiator(CharacterClass characterClass) => characterClass.Number is 12 or 13;
 
     private static void GetSkillDmg(this IAttacker attacker, SkillEntry? skillEntry, out int skillMinimumDamage, out int skillMaximumDamage, out DamageType damageType, out bool isSummonerSkill)
     {

@@ -2369,8 +2369,9 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             {
                 itemDefenseFactor = 6;
             }
-            else if (attributes[Stats.SkillMultiplier] > 1 && attributes[Stats.WizardryAttackDamageIncrease] > 0)
+            else if (this.SelectedCharacter?.CharacterClass is { } characterClass && AttackableExtensions.IsMagicGladiator(characterClass))
             {
+                // MuCow: by class; MuCow's wizards have a skill multiplier above 1 too (SeasonTwoClassBalance).
                 itemDefenseFactor = 7; // MG classes
             }
             else
