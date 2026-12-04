@@ -56,6 +56,27 @@ public class InventoryStorage : Storage, IInventoryStorage
     /// <inheritdoc/>
     public event AsyncEventHandler<ItemEventArgs>? EquippedItemsChanged;
 
+    /// <summary>
+    /// Adds the next inventory extension while the character plays (MuWeb's inventory blocks, bought in
+    /// its shop), as the constructor builds them on selecting the character. The caller raises
+    /// <see cref="Character.InventoryExtensions"/> first.
+    /// </summary>
+    /// <returns>Whether an extension was added.</returns>
+    public bool AddExtension()
+    {
+        var count = this.Extensions.Count();
+        if (count >= MaximumNumberOfExtensions || count >= this._player.SelectedCharacter!.InventoryExtensions)
+        {
+            return false;
+        }
+
+        var sizePerExtension = RowsOfOneExtension * RowSize;
+        var offset = FirstExtensionItemSlotIndex + (count * sizePerExtension);
+        this.Extensions = this.Extensions.Append(new Storage(sizePerExtension, 0, offset, this.ItemStorage)).ToList();
+        (this.ItemStorage as ItemStorageAdapter)?.SetItemSlotCount(this._player.InventorySize);
+        return true;
+    }
+
     /// <inheritdoc/>
     public IEnumerable<Item> EquippedItems
     {

@@ -47,19 +47,35 @@ public class ItemStorageAdapter : ItemStorage
     public ItemStorage ActualStorage { get; }
 
     /// <summary>
+    /// Sets how many slots, from the first, belong to this storage: an inventory extension added while
+    /// the character plays (MuWeb's inventory blocks) grows the inventory's adapter.
+    /// </summary>
+    /// <param name="itemSlotCount">The item slot count.</param>
+    public void SetItemSlotCount(byte itemSlotCount)
+    {
+        this._adapter.ItemSlotCount = itemSlotCount;
+    }
+
+    /// <summary>
     /// A collection adapter which just returns items between certain item slots.
     /// </summary>
     private class CollectionAdapter : ICollection<Item>
     {
         private readonly ICollection<Item> _actualCollection;
         private readonly byte _firstItemSlot;
-        private readonly byte _itemSlotCount;
+        private byte _itemSlotCount;
 
         public CollectionAdapter(ICollection<Item> actualCollection, byte firstItemSlot, byte itemSlotCount)
         {
             this._actualCollection = actualCollection;
             this._firstItemSlot = firstItemSlot;
             this._itemSlotCount = itemSlotCount;
+        }
+
+        /// <summary>Sets how many slots belong to this storage.</summary>
+        public byte ItemSlotCount
+        {
+            set => this._itemSlotCount = value;
         }
 
         /// <inheritdoc />
