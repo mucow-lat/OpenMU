@@ -110,6 +110,15 @@ public static class AttackableExtensions
         bool isIgnoringDefense = Rand.NextRandomBool(attacker.Attributes[Stats.DefenseIgnoreChance]);
 
         var defense = 0;
+
+        // MuCow (SupportMeter): the defense without the defense buffs, the damage they took off at the
+        // defense step and the damage the damage buffs added, each then times the multipliers after it.
+        var measure = SupportMeter.MeasuresHits;
+        var unbuffedDefense = 0;
+        float absorbed = 0;
+        float absorbedScale = 1;
+        float boosted = 0;
+        float scale = 1;
         if (isIgnoringDefense)
         {
             attributes |= DamageAttributes.IgnoreDefense;
@@ -122,7 +131,15 @@ public static class AttackableExtensions
             {
                 defense = 0;
             }
+
+            unbuffedDefense = measure ? Math.Clamp((int)(defender.Attributes[defenseAttribute] * defender.Attributes[Stats.DefenseDecrement]), 0, defense) : defense;
         }
+
+        // The damage the defense buffs took off a hit of `before` damage before the defense; `floor`
+        // the least it does anyway.
+        float AbsorbedOf(double before, int floor = 0) => unbuffedDefense >= defense
+            ? 0
+            : Math.Max(0, Math.Max(floor, (int)(before - unbuffedDefense))) - Math.Max(0, Math.Max(floor, (int)(before - defense)));
 
         attacker.GetBaseDmg(skill, out int baseMinDamage, out int baseMaxDamage, out DamageType damageType);
         int dmg;
@@ -170,11 +187,17 @@ public static class AttackableExtensions
                 originalDamage = (int)((rawDamage / Math.Max(1, floors.DamageScale) * duelDmgDec) - defense);
             }
 
+            var floor = 0;
             if (floors.DamageFloor > 0 || floors.HealthFloor > 0)
             {
                 // Monsters hit physically; the reductions after the defense still apply to the floors.
-                dmg = Math.Max(dmg, (int)(rawDamage * floors.DamageFloor));
-                dmg = Math.Max(dmg, (int)(defender.Attributes[Stats.MaximumHealth] * floors.HealthFloor));
+                floor = Math.Max((int)(rawDamage * floors.DamageFloor), (int)(defender.Attributes[Stats.MaximumHealth] * floors.HealthFloor));
+                dmg = Math.Max(dmg, floor);
+            }
+
+            if (measure)
+            {
+                absorbed = AbsorbedOf(rawDamage * duelDmgDec, floor);
             }
 
             dmg += GetMasterSkillTreePhysicalPassiveDamageBonus(attacker, true);
@@ -182,6 +205,7 @@ public static class AttackableExtensions
             if (attacker.Attributes[Stats.IsTwoHandedWeaponEquipped] > 0)
             {
                 dmg += (int)(dmg * attacker.Attributes[Stats.TwoHandedWeaponDamageIncrease]);
+                absorbedScale *= 1 + attacker.Attributes[Stats.TwoHandedWeaponDamageIncrease];
             }
 
             if (attacker is AttackerSurrogate)
@@ -191,6 +215,7 @@ public static class AttackableExtensions
                 if ((attributes & (DamageAttributes.Excellent | DamageAttributes.Critical)) == DamageAttributes.Undefined)
                 {
                     dmg = (int)(dmg / 1.5);
+                    absorbedScale /= 1.5f;
                 }
             }
         }
@@ -199,12 +224,14 @@ public static class AttackableExtensions
             // Wizardry, Curse, and Fenrir.
             if (isExcellentHit)
             {
+                absorbed = measure ? AbsorbedOf(baseMaxDamage * duelDmgDec) * 1.2f : 0;
                 dmg = (int)((baseMaxDamage * duelDmgDec) - defense);
                 dmg = (int)((dmg * 1.2) + attacker.Attributes[Stats.ExcellentDamageBonus]);
                 attributes |= DamageAttributes.Excellent;
             }
             else if (isCriticalHit)
             {
+                absorbed = measure ? AbsorbedOf(baseMaxDamage * duelDmgDec) : 0;
                 dmg = (int)((baseMaxDamage * duelDmgDec) - defense);
                 dmg += (int)attacker.Attributes[Stats.CriticalDamageBonus];
                 attributes |= DamageAttributes.Critical;
@@ -220,21 +247,30 @@ public static class AttackableExtensions
                     dmg = Rand.NextInt(baseMinDamage, baseMaxDamage);
                 }
 
+                absorbed = measure ? AbsorbedOf(dmg * duelDmgDec) : 0;
                 dmg = (int)((dmg * duelDmgDec) - defense);
             }
         }
 
-        dmg += (int)attacker.Attributes[Stats.GreaterDamageBonus];
+        var greaterDamage = (int)attacker.Attributes[Stats.GreaterDamageBonus];
+        dmg += greaterDamage;
+        if (measure && greaterDamage > 0)
+        {
+            // The part of the bonus above nothing: a hit the defense stopped gets only the rest.
+            boosted = Math.Clamp(dmg, 0, greaterDamage);
+        }
 
         /*Scroll of Wrath/Wizardry and Remedy of Love go here (but for now they don't exist)*/
 
         if (damageType == DamageType.Wizardry || damageType == DamageType.Curse)
         {
             dmg += (int)(dmg * attacker.Attributes[Stats.BerserkerProficiencyMultiplier]);
+            scale *= 1 + attacker.Attributes[Stats.BerserkerProficiencyMultiplier];
         }
         else if (damageType == DamageType.Physical)
         {
             dmg -= (int)(dmg * attacker.Attributes[Stats.WeaknessPhysDmgDecrement]);
+            scale *= 1 - attacker.Attributes[Stats.WeaknessPhysDmgDecrement];
             dmg += GetMasterSkillTreePhysicalPassiveDamageBonus(attacker, false);
         }
         else
@@ -249,9 +285,11 @@ public static class AttackableExtensions
         if (!isPvp && floors.HitFloor <= 0 && defender.Overrates(attacker))
         {
             dmg = (int)(dmg * 0.3);
+            scale *= 0.3f;
         }
 
         dmg -= (int)(dmg * defender.Attributes[Stats.ArmorDamageDecrease]);
+        scale *= 1 - defender.Attributes[Stats.ArmorDamageDecrease];
 
         var attackerLevel = attacker is Player ? attacker.Attributes[Stats.TotalLevel] :
             attacker is AttackerSurrogate ? attackerPlayer!.Attributes![Stats.Level] : attacker.Attributes[Stats.Level];
@@ -281,9 +319,11 @@ public static class AttackableExtensions
         }
 
         dmg = (int)(dmg * attacker.Attributes[Stats.AttackDamageIncrease]);
+        scale *= attacker.Attributes[Stats.AttackDamageIncrease];
         if (dmg > 1)
         {
             dmg = (int)(dmg * defender.Attributes[Stats.DamageReceiveDecrement]);
+            scale *= defender.Attributes[Stats.DamageReceiveDecrement];
         }
 
         if (skill != null)
@@ -317,10 +357,12 @@ public static class AttackableExtensions
             }
 
             dmg = (int)(dmg * multiplier * damageFactor);
+            scale *= (float)(multiplier * damageFactor);
         }
         else if (attacker.Attributes[Stats.IsDinorantEquipped] > 0)
         {
             dmg = (int)(dmg * 1.3);
+            scale *= 1.3f;
         }
         else
         {
@@ -335,6 +377,7 @@ public static class AttackableExtensions
             float soulBarrierReduction = defender.Attributes[Stats.SoulBarrierReceiveDecrement];
             soulBarrierReduction = Math.Clamp(soulBarrierReduction, 0f, floors.SoulBarrierCap > 0 ? Math.Min(0.9f, floors.SoulBarrierCap) : 0.9f);
             dmg -= (int)(dmg * soulBarrierReduction);
+            scale *= 1 - soulBarrierReduction;
         }
 
         dmg += (int)attacker.Attributes[Stats.FinalDamageBonus];
@@ -348,6 +391,7 @@ public static class AttackableExtensions
             {
                 // In Chaos Castle PvP damage is halved (except for raven)
                 dmg /= 2;
+                scale /= 2;
             }
         }
 
@@ -372,6 +416,7 @@ public static class AttackableExtensions
             if (isDoubleDamage)
             {
                 dmg *= 2;
+                scale *= 2;
                 attributes |= DamageAttributes.Double;
             }
 
@@ -379,12 +424,26 @@ public static class AttackableExtensions
             {
                 // Further halve damage in Chaos Castle for classic PvP
                 dmg /= 2;
+                scale /= 2;
             }
         }
 
         if (pvp.DamageMultiplier > 0 && dmg > 0)
         {
             dmg = Math.Max(1, (int)(dmg * pvp.DamageMultiplier));
+            scale *= pvp.DamageMultiplier;
+        }
+
+        if (measure && dmg > 0)
+        {
+            SupportMeter.Absorb(defender, absorbed * absorbedScale * scale);
+
+            // A pet's hit counts as its owner's: the buff is on the owner.
+            var buffed = (IAttackable?)attackerPlayer ?? (attacker as IAttackable);
+            if (buffed is not null && boosted > 0)
+            {
+                SupportMeter.Boost(buffed, boosted * scale);
+            }
         }
 
         return defender.GetHitInfo((uint)dmg, attributes, attacker, (uint)manaToll, skill, (uint)petDamage, pvp.ShieldShare);
@@ -478,9 +537,16 @@ public static class AttackableExtensions
                     value *= heal;
                 }
 
+                var before = target.Attributes[regeneration.CurrentAttribute];
                 target.Attributes[regeneration.CurrentAttribute] = Math.Min(
-                    target.Attributes[regeneration.CurrentAttribute] + value,
+                    before + value,
                     target.Attributes[regeneration.MaximumAttribute]);
+
+                // MuCow: what the heal restored, for the healer's session window (SupportMeter).
+                if (regeneration.CurrentAttribute == Stats.CurrentHealth && SupportMeter.Healed is { } healed)
+                {
+                    healed(player, target, Math.Max(0, target.Attributes[regeneration.CurrentAttribute] - before), value);
+                }
             }
             else
             {
@@ -1068,6 +1134,7 @@ public static class AttackableExtensions
         }
 
         await target.MagicEffectList.AddEffectAsync(magicEffect).ConfigureAwait(false);
+        SupportMeter.Cast(magicEffect, attacker, target);
         if (target is ISupportWalk walkSupporter
             && walkSupporter.IsWalking
             && magicEffectDefinition.PowerUpDefinitions.Any(e => e.TargetAttribute == Stats.IsFrozen || e.TargetAttribute == Stats.IsStunned || e.TargetAttribute == Stats.IsAsleep))
