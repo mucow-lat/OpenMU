@@ -34,6 +34,13 @@ public sealed class PoisonMagicEffect : MagicEffect
     }
 
     /// <summary>
+    /// Gets or sets a filter for the damage of each poison tick (MuCow): it receives the poisoned one,
+    /// the attacker and the damage computed from the current health, and returns the damage to apply.
+    /// Null keeps the original damage.
+    /// </summary>
+    public static Func<IAttackable, IAttacker, float, float>? DamageFilter { get; set; }
+
+    /// <summary>
     /// Gets the owner of the effect.
     /// </summary>
     public IAttackable Owner { get; }
@@ -62,6 +69,11 @@ public sealed class PoisonMagicEffect : MagicEffect
             }
 
             var damage = this.Owner.Attributes[Stats.CurrentHealth] * this.Attacker.Attributes[Stats.PoisonDamageMultiplier];
+            if (DamageFilter is { } filter)
+            {
+                damage = filter(this.Owner, this.Attacker, damage);
+            }
+
             if (damage <= 0)
             {
                 return;

@@ -42,6 +42,12 @@ public class PlayerLosesExperienceAfterDeathPlugIn : IAttackableGotKilledPlugIn,
             return;
         }
 
+        if (DeathPenalties.Exempt is { } exempt && exempt(player, killer))
+        {
+            // MuCow: e.g. a death in a boss zone.
+            return;
+        }
+
         if (CrywolfPlugIn.GetContext(player.GameContext) is { } crywolf && crywolf.KeepsExperienceOnDeath(player.CurrentMap))
         {
             // During the battle of the crywolf event, the players don't lose experience on its map.

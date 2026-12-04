@@ -41,6 +41,12 @@ public class PlayerLosesMoneyAfterDeathPlugIn : IAttackableGotKilledPlugIn, ISup
             return;
         }
 
+        if (DeathPenalties.Exempt is { } exempt && exempt(player, killer))
+        {
+            // MuCow: e.g. a death in a boss zone.
+            return;
+        }
+
         this.Configuration ??= CreateDefaultConfiguration();
         var losses = this.GetLossPercentage((int)attributes[Stats.Level], characterClass.IsMasterClass);
         var inventoryLoss = (int)(player.Money * losses.InventoryLoss / 100.0);
