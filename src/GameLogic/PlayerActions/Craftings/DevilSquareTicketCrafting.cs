@@ -35,6 +35,7 @@ public class DevilSquareTicketCrafting : BaseEventTicketCrafting
     /// <inheritdoc />
     protected override byte GetSuccessRate(int eventLevel)
     {
-        return (byte)(eventLevel < 5 ? 80 : 70);
+        // MuCow (2026-12-03, players): the ticket no longer burns; was 80 (70 from 5).
+        return 100;
     }
 }

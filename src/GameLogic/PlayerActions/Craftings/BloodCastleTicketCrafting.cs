@@ -41,6 +41,7 @@ public class BloodCastleTicketCrafting : BaseEventTicketCrafting
     /// <inheritdoc />
     protected override byte GetSuccessRate(int eventLevel)
     {
-        return 80;
+        // MuCow (2026-12-03, players): the ticket no longer burns; was 80.
+        return 100;
     }
 }
