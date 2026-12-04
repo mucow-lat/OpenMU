@@ -67,6 +67,12 @@ public sealed class DuelRoom : AsyncDisposable
     private int _maximumSpectators;
 
     /// <summary>
+    /// Gets or sets what is called when a duel ended with a result (winner, loser), e.g. for a plugin
+    /// that counts duels; null for nothing.
+    /// </summary>
+    public static Action<Player, Player>? Finished { get; set; }
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="DuelRoom" /> class.
     /// </summary>
     /// <param name="area">The duel area.</param>
@@ -475,6 +481,7 @@ public sealed class DuelRoom : AsyncDisposable
     {
         var winner = this.ScoreRequester > this.ScoreOpponent ? this.Requester : this.Opponent;
         var loser = this.Requester == winner ? this.Opponent : this.Requester;
+        Finished?.Invoke(winner, loser);
         await this.AllPlayers.ForEachAsync(player => player.InvokeViewPlugInAsync<IDuelFinishedPlugIn>(p => p.DuelFinishedAsync(winner, loser))).ConfigureAwait(false);
     }
 

@@ -16,6 +16,12 @@ public class ItemCraftAction
     private readonly ConcurrentDictionary<ItemCrafting, IItemCraftingHandler> _craftingHandlerCache = new();
 
     /// <summary>
+    /// Gets or sets what is called after a mix that was tried (succeeded or failed), e.g. for a plugin
+    /// that counts mixes; null for nothing.
+    /// </summary>
+    public static Action<Player, CraftingResult>? Mixed { get; set; }
+
+    /// <summary>
     /// Mixes the items at the currently opened crafting NPC.
     /// </summary>
     /// <param name="player">The player.</param>
@@ -42,6 +48,11 @@ public class ItemCraftAction
         catch
         {
             result = (CraftingResult.LackingMixItems, null);
+        }
+
+        if (result.Item1 is CraftingResult.Success or CraftingResult.Failed)
+        {
+            Mixed?.Invoke(player, result.Item1);
         }
 
         var itemList = player.TemporaryStorage?.Items.ToList() ?? new List<Item>();
