@@ -557,13 +557,23 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
 
     private async ValueTask DropItemAsync(IReadOnlyList<ExperienceShare> experienceShares, Player killer)
     {
-        var exp = 0;
+        // The money follows the experience of one member, not the sum of the party's: each member
+        // of a party gains about as much experience as a solo kill would give, so the sum would
+        // drop a pile as big as all of them killing alone. Split between the members, each one
+        // would then get a whole solo pile. As in the original server, the pile is as big as the
+        // average member's experience and the party shares it.
+        long exp = 0;
         foreach (var share in experienceShares)
         {
             exp += share.Experience;
         }
 
-        var (generatedItems, droppedMoney) = await this._dropGenerator.GenerateItemDropsAsync(this.Definition, exp, killer).ConfigureAwait(false);
+        if (experienceShares.Count > 1)
+        {
+            exp /= experienceShares.Count;
+        }
+
+        var (generatedItems, droppedMoney) = await this._dropGenerator.GenerateItemDropsAsync(this.Definition, (int)Math.Min(exp, int.MaxValue), killer).ConfigureAwait(false);
         if (droppedMoney > 0)
         {
             await this.HandleMoneyDropAsync(droppedMoney.Value, killer, experienceShares).ConfigureAwait(false);
