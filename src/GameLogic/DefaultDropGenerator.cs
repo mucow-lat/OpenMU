@@ -47,6 +47,17 @@ public class DefaultDropGenerator : IDropGenerator
     public static double ChanceMultiplier { get; set; } = 1.0;
 
     /// <summary>
+    /// Gets or sets the multiplier of the chance-based drop groups for the player of a kill (a bonus
+    /// of that player: 1 = none), on top of <see cref="ChanceMultiplier"/>; null for none.
+    /// </summary>
+    public static Func<Player, double>? PlayerChanceMultiplier { get; set; }
+
+    /// <summary>
+    /// The player multiplier of the kill being generated (set under the lock).
+    /// </summary>
+    private double _playerMultiplier = 1.0;
+
+    /// <summary>
     /// Gets or sets which drop groups drop on which map: given a group and the number of the map of the kill,
     /// false leaves the group out of that kill. Null (the default) lets every group drop everywhere.
     /// Set by the season's configuration at the start (e.g. a feather only on its map, quest items not in events).
@@ -125,7 +136,9 @@ public class DefaultDropGenerator : IDropGenerator
         }
 
         uint money = 0;
+        this._playerMultiplier = PlayerChanceMultiplier?.Invoke(player) ?? 1.0;
         var (droppedItems, moneyResult) = this.GenerateDrops(monster, gainedExperience);
+        this._playerMultiplier = 1.0;
         if (moneyResult > 0)
         {
             money = moneyResult;
@@ -349,7 +362,7 @@ public class DefaultDropGenerator : IDropGenerator
                 totalChance += group.Chance;
             }
 
-            var multiplier = Math.Max(ChanceMultiplier, 0);
+            var multiplier = Math.Max(ChanceMultiplier * this._playerMultiplier, 0);
             for (int i = 0; i < remainingDrops; i++)
             {
                 var group = this.SelectRandomGroup(this._chanceDropGroups, totalChance, multiplier);

@@ -80,6 +80,9 @@ public abstract class UpgradeItemLevelJewelConsumeHandlerPlugIn<TConfig>
             percent += this.Configuration.SuccessRateBonusWithLuckPercentage;
         }
 
+        // MuCow: the shop's VIP adds to the chance (a Bless at 100 % stays at 100 %).
+        percent += PlayerSuccessBonus;
+
         if (this._randomizer.NextRandomBool(percent))
         {
             item.Level += (byte)levelAmount;

@@ -14,6 +14,24 @@ using MUnique.OpenMU.Persistence;
 /// </summary>
 public abstract class ItemModifyConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
 {
+    /// <summary>
+    /// MuCow: the player whose jewel is being applied, while <see cref="ModifyItem"/> runs (it is
+    /// synchronous, so a thread-static field holds it safely).
+    /// </summary>
+    [ThreadStatic]
+    private static Player? modifyingPlayer;
+
+    /// <summary>
+    /// Gets or sets the percentage points MuCow adds to a jewel's success chance for a player (the shop's
+    /// VIP); null for none. Read by the rolls of the level jewels (Soul) and of the Jewel of Life.
+    /// </summary>
+    public static Func<Player, int>? JewelSuccessBonus { get; set; }
+
+    /// <summary>
+    /// Gets the extra success percentage of the player applying the jewel now (<see cref="JewelSuccessBonus"/>).
+    /// </summary>
+    protected static int PlayerSuccessBonus => modifyingPlayer is { } player ? Math.Max(0, JewelSuccessBonus?.Invoke(player) ?? 0) : 0;
+
     /// <inheritdoc/>
     public override async ValueTask<bool> ConsumeItemAsync(Player player, Item item, Item? targetItem, FruitUsage fruitUsage)
     {
@@ -44,7 +62,18 @@ public abstract class ItemModifyConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
         // MuCow: jewel results (Soul, Bless, Life, Harmony, refining stones) were not logged, so a
         // player's claim like "the Soul took my Life option" could not be checked afterwards.
         var before = targetItem.ToString();
-        if (!this.ModifyItem(targetItem, player.PersistenceContext))
+        bool modified;
+        modifyingPlayer = player;
+        try
+        {
+            modified = this.ModifyItem(targetItem, player.PersistenceContext);
+        }
+        finally
+        {
+            modifyingPlayer = null;
+        }
+
+        if (!modified)
         {
             return false;
         }

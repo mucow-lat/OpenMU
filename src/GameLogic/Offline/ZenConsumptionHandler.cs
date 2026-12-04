@@ -42,6 +42,12 @@ internal sealed class ZenConsumptionHandler
             return true;
         }
 
+        if (OfflineZenFee.IsFree?.Invoke(this._player) == true)
+        {
+            this._lastPayTimestamp = DateTime.UtcNow;
+            return true;
+        }
+
         if (DateTime.UtcNow - this._lastPayTimestamp < this._configuration.PayInterval)
         {
             return true;
