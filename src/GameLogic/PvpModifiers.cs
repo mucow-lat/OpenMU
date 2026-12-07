@@ -1,4 +1,4 @@
-// <copyright file="PvpModifiers.cs" company="MUnique">
+﻿// <copyright file="PvpModifiers.cs" company="MUnique">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -42,6 +42,18 @@ public static class PvpModifiers
     /// skill's power-ups are created, as <see cref="BuffScale"/>.
     /// </summary>
     public static Func<Player, Skill, PvpEffect>? EffectOnPlayers { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether an attackable that isn't a player takes the players' hits as a player
+    /// would (the training dummies): the PvP defense, defense rate and <see cref="ForTarget"/>'s modifiers.
+    /// </summary>
+    public static Func<IAttackable, bool>? IsPvpTarget { get; set; }
+
+    /// <summary>
+    /// Gets or sets the modifiers of a hit of a player, their pet or their summoned monster on a
+    /// target <see cref="IsPvpTarget"/> says yes to; as <see cref="For"/>.
+    /// </summary>
+    public static Func<Player, IAttackable, SkillEntry?, PvpHitSource, PvpHit>? ForTarget { get; set; }
 }
 
 /// <summary>

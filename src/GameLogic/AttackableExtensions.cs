@@ -72,7 +72,11 @@ public static class AttackableExtensions
             : default;
 
         Player? attackerPlayer = attacker is AttackerSurrogate surrogate ? surrogate.Owner : (attacker is Player player ? player : null);
-        bool isPvp = attackerPlayer is not null && defender is Player;
+
+        // A target the server treats as a player (PvpModifiers.IsPvpTarget: the training dummies) takes
+        // the hits of players as a player would: PvP defense, rates and modifiers.
+        bool pvpTarget = defender.IsPvpTarget();
+        bool isPvp = attackerPlayer is not null && (defender is Player || pvpTarget);
 
         // The server's modifiers of the hits between players (PvpModifiers): a player's own hit, their
         // pet's, or their summoned monster's.
@@ -86,6 +90,17 @@ public static class AttackableExtensions
             else if (attacker is Monster { SummonedBy: { } summoner })
             {
                 pvp = pvpOf(summoner, defenderPlayer, skill, PvpHitSource.Summon);
+            }
+        }
+        else if (pvpTarget && PvpModifiers.ForTarget is { } targetOf)
+        {
+            if (attackerPlayer is not null)
+            {
+                pvp = targetOf(attackerPlayer, defender, skill, attacker is AttackerSurrogate ? PvpHitSource.Pet : PvpHitSource.Player);
+            }
+            else if (attacker is Monster { SummonedBy: { } summoner })
+            {
+                pvp = targetOf(summoner, defender, skill, PvpHitSource.Summon);
             }
         }
 
@@ -884,7 +899,7 @@ public static class AttackableExtensions
     {
         float defenseRate;
         float attackRate;
-        if (defender is Player && attacker is Player)
+        if ((defender is Player || defender.IsPvpTarget()) && attacker is Player)
         {
             defenseRate = defender.Attributes[Stats.DefenseRatePvp];
             attackRate = attacker.Attributes[Stats.AttackRatePvp];
@@ -906,13 +921,18 @@ public static class AttackableExtensions
 
     private static AttributeDefinition GetDefenseAttribute(this IAttackable defender, IAttacker attacker)
     {
-        if (attacker is Player or AttackerSurrogate && defender is Player)
+        if (attacker is Player or AttackerSurrogate && (defender is Player || defender.IsPvpTarget()))
         {
             return Stats.DefensePvp;
         }
 
         return Stats.DefensePvm;
     }
+
+    /// <summary>
+    /// Whether a defender that isn't a player takes the players' hits as a player would (<see cref="PvpModifiers.IsPvpTarget"/>).
+    /// </summary>
+    private static bool IsPvpTarget(this IAttackable defender) => defender is not Player && PvpModifiers.IsPvpTarget?.Invoke(defender) == true;
 
     private static bool Overrates(this IAttackable defender, IAttacker attacker)
     {
