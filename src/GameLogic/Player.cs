@@ -1854,8 +1854,14 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
     private async ValueTask OnDeathAsync(IAttacker? killer)
     {
-        if (!await this.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.Dead).ConfigureAwait(false))
+        // Dead is only reachable from the world (and an opened trade). Killed with an NPC dialog, a party
+        // or guild request or a trade request open, the death used to be dropped: health 0, still alive,
+        // no respawn, and every later hit dropped again, so nobody could kill the character any more.
+        if (!await this.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.Dead).ConfigureAwait(false)
+            && !(await this.LeaveInteractionBeforeDeathAsync().ConfigureAwait(false)
+                 && await this.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.Dead).ConfigureAwait(false)))
         {
+            this.Logger.LogWarning("Player {0} reached 0 health but couldn't die in state {1}.", this, this.PlayerState.CurrentState);
             return;
         }
 
@@ -1911,6 +1917,45 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         {
             this.Died?.Invoke(this, deathInformation);
         }
+    }
+
+    /// <summary>
+    /// Takes the player out of a dialog, request or trade back to the world, so that it can die.
+    /// </summary>
+    /// <returns><c>true</c> if the player is back in the world state.</returns>
+    private async ValueTask<bool> LeaveInteractionBeforeDeathAsync()
+    {
+        var state = this.PlayerState.CurrentState;
+        if (state != GameLogic.PlayerState.NpcDialogOpened
+            && state != GameLogic.PlayerState.PartyRequest
+            && state != GameLogic.PlayerState.GuildRequest
+            && state != GameLogic.PlayerState.TradeRequested
+            && state != GameLogic.PlayerState.TradeButtonPressed
+            && state != GameLogic.PlayerState.TradeOpened)
+        {
+            // Changing map, logging out and so on: not ours to interrupt.
+            return false;
+        }
+
+        if (state == GameLogic.PlayerState.NpcDialogOpened)
+        {
+            await new CloseNpcDialogAction().CloseNpcDialogAsync(this).ConfigureAwait(false);
+        }
+        else if ((state == GameLogic.PlayerState.TradeRequested
+                  || state == GameLogic.PlayerState.TradeButtonPressed
+                  || state == GameLogic.PlayerState.TradeOpened)
+                 && this.TradingPartner is not null)
+        {
+            await new TradeCancelAction().CancelTradeAsync(this).ConfigureAwait(false);
+        }
+
+        if (this.PlayerState.CurrentState != GameLogic.PlayerState.EnteredWorld)
+        {
+            // Requests (and a dialog or trade the steps above couldn't close) just go back to the world.
+            await this.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
+        }
+
+        return this.PlayerState.CurrentState == GameLogic.PlayerState.EnteredWorld;
     }
 
     /// <summary>
