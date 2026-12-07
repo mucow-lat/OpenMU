@@ -140,6 +140,7 @@ public sealed class DiscordMessageFormatter
                     this.Translate(e.CharacterClassName),
                     e.Level),
                 MilestoneColor)),
+            WorldNewsEvent e => (DiscordChannelCategory.WorldNews, this.CreateEmbed(e, e.Title, e.Description, e.Color ?? MilestoneColor)),
             GlobalNoticeEvent e => (DiscordChannelCategory.Events, this.CreateEmbed(
                 e,
                 Escape(e.SenderName),
