@@ -5,6 +5,7 @@
 namespace MUnique.OpenMU.GameLogic.PlayerActions.Items;
 
 using System.Collections.Concurrent;
+using System.Threading;
 using MUnique.OpenMU.DataModel.Configuration.ItemCrafting;
 using MUnique.OpenMU.GameLogic.Views.NPC;
 
@@ -13,13 +14,26 @@ using MUnique.OpenMU.GameLogic.Views.NPC;
 /// </summary>
 public class ItemCraftAction
 {
+    private static readonly AsyncLocal<string?> CurrentMixName = new();
+
     private readonly ConcurrentDictionary<ItemCrafting, IItemCraftingHandler> _craftingHandlerCache = new();
+
+    /// <summary>
+    /// Gets the name of the mix being done in the current flow, for the reason of its destroyed items.
+    /// </summary>
+    public static string? CurrentMix => CurrentMixName.Value;
 
     /// <summary>
     /// Gets or sets what is called after a mix that was tried (succeeded or failed), e.g. for a plugin
     /// that counts mixes; null for nothing.
     /// </summary>
     public static Action<Player, CraftingResult>? Mixed { get; set; }
+
+    /// <summary>
+    /// Gets or sets what is called after a mix that succeeded, with the item it made or upgraded, e.g. for
+    /// a plugin that tells the world about the big ones; null for nothing.
+    /// </summary>
+    public static Func<Player, Item, ValueTask>? Succeeded { get; set; }
 
     /// <summary>
     /// Mixes the items at the currently opened crafting NPC.
@@ -43,16 +57,33 @@ public class ItemCraftAction
         (CraftingResult, Item?) result;
         try
         {
+            CurrentMixName.Value = crafting.Name.ValueInNeutralLanguage;
             result = await craftingHandler.DoMixAsync(player, socketSlot).ConfigureAwait(false);
         }
         catch
         {
             result = (CraftingResult.LackingMixItems, null);
         }
+        finally
+        {
+            CurrentMixName.Value = null;
+        }
 
         if (result.Item1 is CraftingResult.Success or CraftingResult.Failed)
         {
             Mixed?.Invoke(player, result.Item1);
+        }
+
+        if (result is (CraftingResult.Success, { } crafted) && Succeeded is { } succeeded)
+        {
+            try
+            {
+                await succeeded(player, crafted).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                player.Logger.LogWarning(ex, "Unexpected error after a successful mix of {Item}.", crafted);
+            }
         }
 
         var itemList = player.TemporaryStorage?.Items.ToList() ?? new List<Item>();

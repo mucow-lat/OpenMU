@@ -178,7 +178,7 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
                     player.Logger.LogDebug("Item {0} is getting destroyed.", item);
                     await player.TemporaryStorage!.RemoveItemAsync(item).ConfigureAwait(false);
                     await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
-                    point?.ItemDestroyed(item);
+                    point?.ItemDestroyed(item, player, $"{(success ? "mix-ok" : "mix-fail")}:{ItemCraftAction.CurrentMix ?? this.GetType().Name}");
                 }
 
                 break;

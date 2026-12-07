@@ -26,6 +26,12 @@ public sealed class ItemBoxDroppedPlugIn : IItemDropPlugIn
     /// </summary>
     public static Func<Item, Item, int>? ItemCount { get; set; }
 
+    /// <summary>
+    /// Gets or sets what is called when a box was opened: the player, the box, the item it gave (null for
+    /// zen or nothing), how many of it, and the zen; null for nothing. E.g. for an audit log.
+    /// </summary>
+    public static Action<Player, Item, Item?, int, uint?>? Opened { get; set; }
+
     /// <inheritdoc />
     public async ValueTask HandleItemDropAsync(Player player, Item sourceItem, Point target, ItemDropArguments cancelArgs)
     {
@@ -64,6 +70,15 @@ public sealed class ItemBoxDroppedPlugIn : IItemDropPlugIn
                 copy.AssignValues(item);
                 await player.CurrentMap!.AddAsync(new DroppedItem(copy, player.Position, player.CurrentMap!, player)).ConfigureAwait(false);
             }
+        }
+
+        try
+        {
+            Opened?.Invoke(player, sourceItem, item, item is null ? 0 : ItemCount?.Invoke(sourceItem, item) ?? 1, droppedMoneyAmount);
+        }
+        catch (Exception ex)
+        {
+            player.Logger.LogWarning(ex, "Unexpected error after opening the box {Box}.", sourceItem);
         }
 
         if (dropEffect is not ItemDropEffect.Undefined)

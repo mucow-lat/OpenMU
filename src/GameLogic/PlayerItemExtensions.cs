@@ -4,6 +4,8 @@
 
 namespace MUnique.OpenMU.GameLogic;
 
+using System.IO;
+using System.Runtime.CompilerServices;
 using MUnique.OpenMU.GameLogic.PlugIns;
 using MUnique.OpenMU.GameLogic.Views.Inventory;
 using MUnique.OpenMU.Persistence;
@@ -39,12 +41,13 @@ public static class PlayerItemExtensions
     /// </summary>
     /// <param name="player">The player.</param>
     /// <param name="item">The item.</param>
-    public static async ValueTask DestroyInventoryItemAsync(this Player player, Item item)
+    /// <param name="caller">The file of the calling code, the reason for <see cref="IItemDestroyedPlugIn"/>.</param>
+    public static async ValueTask DestroyInventoryItemAsync(this Player player, Item item, [CallerFilePath] string caller = "")
     {
         await player.Inventory!.RemoveItemAsync(item).ConfigureAwait(false);
         await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
         await player.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(item.ItemSlot)).ConfigureAwait(false);
-        player.GameContext.PlugInManager.GetPlugInPoint<IItemDestroyedPlugIn>()?.ItemDestroyed(item);
+        player.GameContext.PlugInManager.GetPlugInPoint<IItemDestroyedPlugIn>()?.ItemDestroyed(item, player, Path.GetFileNameWithoutExtension(caller.Replace('\\', '/')));
     }
 
     /// <summary>
