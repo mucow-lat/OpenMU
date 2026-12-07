@@ -87,6 +87,61 @@ public class GameMapTerrainTests
         Assert.That(terrain.AnyWalkableCoordinate, Is.EqualTo(new Pathfinding.Point(10, 10)));
     }
 
+    /// <summary>
+    /// Tests that a walkable tile cut off from the town is never a spawn point. Lorencia's outermost
+    /// rows and columns are walkable in the attribute file but lie beyond the water, and the White
+    /// Wizard once appeared there (255, 227), where nobody could reach him.
+    /// </summary>
+    [Test]
+    public void RandomWalkableCoordinateIsReachableFromTheSafezone()
+    {
+        var data = CreateTerrainData(safezoneAt: (20, 20), walkableAt: null);
+        for (var x = 21; x <= 30; x++)
+        {
+            data[3 + (20 * 256) + x] = Walkable;
+        }
+
+        data[3 + (40 * 256) + 40] = Walkable;
+        data[3 + (227 * 256) + 255] = Walkable;
+        var terrain = new GameMapTerrain(data);
+
+        var points = Enumerable.Range(0, 500).Select(_ => terrain.RandomWalkableCoordinate!.Value).Distinct().ToList();
+        Assert.That(points, Has.Count.EqualTo(10));
+        Assert.That(points, Has.All.Matches<Pathfinding.Point>(p => p.Y == 20 && p.X is >= 21 and <= 30));
+    }
+
+    /// <summary>
+    /// Tests that diagonal neighbours count as connected, as the path finder walks diagonally.
+    /// </summary>
+    [Test]
+    public void RandomWalkableCoordinateReachesDiagonally()
+    {
+        var data = CreateTerrainData(safezoneAt: (20, 20), walkableAt: (21, 21));
+        var terrain = new GameMapTerrain(data);
+
+        Assert.That(terrain.RandomWalkableCoordinate, Is.EqualTo(new Pathfinding.Point(21, 21)));
+    }
+
+    /// <summary>
+    /// Tests that a map without a safezone (Dungeon, event maps) spawns in its largest area, not in
+    /// a stray pocket.
+    /// </summary>
+    [Test]
+    public void RandomWalkableCoordinateUsesTheLargestAreaWithoutASafezone()
+    {
+        var data = CreateTerrainData(safezoneAt: null, walkableAt: (5, 5));
+        for (var x = 100; x <= 110; x++)
+        {
+            data[3 + (100 * 256) + x] = Walkable;
+        }
+
+        var terrain = new GameMapTerrain(data);
+
+        var points = Enumerable.Range(0, 500).Select(_ => terrain.RandomWalkableCoordinate!.Value).Distinct().ToList();
+        Assert.That(points, Has.Count.EqualTo(11));
+        Assert.That(points, Has.All.Matches<Pathfinding.Point>(p => p.Y == 100));
+    }
+
     private static void AssertSameTerrain(GameMapTerrain actual, GameMapTerrain expected)
     {
         Assert.That(actual.AttributeMap, Is.EqualTo(expected.AttributeMap));

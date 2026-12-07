@@ -37,7 +37,7 @@ public class GameMapTerrain
     private static readonly byte[] DefaultTerrain = Enumerable.Repeat<byte>(0, short.MaxValue).ToArray();
 
     /// <summary>
-    /// Pre-computed array of walkable, non-safezone points.
+    /// Pre-computed array of walkable, non-safezone points a player can reach.
     /// Built when the terrain data is loaded, for O(1) random spawn lookups.
     /// </summary>
     private Point[] _spawnPoints;
@@ -407,15 +407,22 @@ public class GameMapTerrain
     }
 
     /// <summary>
-    /// Scans the terrain for the two lookups which are derived from it, in a single pass: the
-    /// monster spawn points, and the coordinate behind <see cref="AnyWalkableCoordinate"/>.
+    /// Scans the terrain for the two lookups which are derived from it: the monster spawn points,
+    /// and the coordinate behind <see cref="AnyWalkableCoordinate"/>.
     /// </summary>
+    /// <remarks>
+    /// A spawn point must be reachable by a player. The shipped attribute files mark tiles nobody
+    /// can walk to as walkable: Lorencia's three outermost rows and columns (1527 tiles, cut off by
+    /// water and beyond the rendered terrain), a strip of Noria's bottom rows, pockets behind walls
+    /// in Atlans. A random spawn landing there (the White Wizard at Lorencia 255,227) is lost for
+    /// the event. So only the walkable tiles connected (8 directions, as the path finder walks) to
+    /// a safezone tile count; on a map without any safezone, the largest connected area counts.
+    /// </remarks>
     /// <param name="anyWalkableCoordinate">A safezone coordinate; the first walkable one if the map
     /// has no safezone at all; or <c>null</c> if nothing on the map is walkable.</param>
-    /// <returns>The walkable coordinates outside the safezone, where monsters may spawn.</returns>
+    /// <returns>The reachable walkable coordinates outside the safezone, where monsters may spawn.</returns>
     private Point[] BuildSpawnPoints(out Point? anyWalkableCoordinate)
     {
-        var result = new List<Point>(MapSize * MapSize);
         Point? safezone = null;
         Point? outsideSafezone = null;
 
@@ -435,13 +442,133 @@ public class GameMapTerrain
                 }
                 else
                 {
-                    result.Add(point);
                     outsideSafezone ??= point;
                 }
             }
         }
 
         anyWalkableCoordinate = safezone ?? outsideSafezone;
+        if (anyWalkableCoordinate is null)
+        {
+            return [];
+        }
+
+        var reachable = this.FindReachableArea();
+        var result = new List<Point>(MapSize * MapSize);
+        for (var x = 0; x < MapSize; x++)
+        {
+            for (var y = 0; y < MapSize; y++)
+            {
+                if (reachable[x, y] && !this.SafezoneMap[x, y])
+                {
+                    result.Add(new Point((byte)x, (byte)y));
+                }
+            }
+        }
+
         return result.ToArray();
+    }
+
+    /// <summary>
+    /// Flood-fills the walkable tiles: from every safezone tile when the map has one, otherwise
+    /// the single largest connected area of the map.
+    /// </summary>
+    /// <returns>A grid which is <c>true</c> on the walkable tiles a player can reach.</returns>
+    private bool[,] FindReachableArea()
+    {
+        var visited = new bool[MapSize, MapSize];
+        var hasSafezone = false;
+        for (var x = 0; x < MapSize && !hasSafezone; x++)
+        {
+            for (var y = 0; y < MapSize && !hasSafezone; y++)
+            {
+                hasSafezone = this.WalkMap[x, y] && this.SafezoneMap[x, y];
+            }
+        }
+
+        if (hasSafezone)
+        {
+            for (var x = 0; x < MapSize; x++)
+            {
+                for (var y = 0; y < MapSize; y++)
+                {
+                    if (this.WalkMap[x, y] && this.SafezoneMap[x, y] && !visited[x, y])
+                    {
+                        this.FloodFill(x, y, visited, null);
+                    }
+                }
+            }
+
+            return visited;
+        }
+
+        bool[,]? largest = null;
+        var largestSize = 0;
+        for (var x = 0; x < MapSize; x++)
+        {
+            for (var y = 0; y < MapSize; y++)
+            {
+                if (!this.WalkMap[x, y] || visited[x, y])
+                {
+                    continue;
+                }
+
+                var area = new bool[MapSize, MapSize];
+                var size = this.FloodFill(x, y, visited, area);
+                if (size > largestSize)
+                {
+                    largest = area;
+                    largestSize = size;
+                }
+            }
+        }
+
+        return largest ?? visited;
+    }
+
+    /// <summary>
+    /// Marks the walkable tiles connected to the start tile, in 8 directions.
+    /// </summary>
+    /// <param name="startX">The x coordinate of the start tile.</param>
+    /// <param name="startY">The y coordinate of the start tile.</param>
+    /// <param name="visited">The grid of tiles already filled; filled tiles are marked here.</param>
+    /// <param name="area">An optional grid which receives only this fill's tiles.</param>
+    /// <returns>The number of tiles filled.</returns>
+    private int FloodFill(int startX, int startY, bool[,] visited, bool[,]? area)
+    {
+        var stack = new Stack<(int X, int Y)>();
+        stack.Push((startX, startY));
+        visited[startX, startY] = true;
+        var count = 0;
+        while (stack.Count > 0)
+        {
+            var (x, y) = stack.Pop();
+            count++;
+            if (area is not null)
+            {
+                area[x, y] = true;
+            }
+
+            for (var dx = -1; dx <= 1; dx++)
+            {
+                for (var dy = -1; dy <= 1; dy++)
+                {
+                    var nx = x + dx;
+                    var ny = y + dy;
+                    if ((dx == 0 && dy == 0) || nx < 0 || ny < 0 || nx >= MapSize || ny >= MapSize)
+                    {
+                        continue;
+                    }
+
+                    if (this.WalkMap[nx, ny] && !visited[nx, ny])
+                    {
+                        visited[nx, ny] = true;
+                        stack.Push((nx, ny));
+                    }
+                }
+            }
+        }
+
+        return count;
     }
 }
