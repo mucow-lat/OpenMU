@@ -178,7 +178,7 @@ public sealed class ChaosCastleContext : MiniGameContext
         }
 
         await this.CheckForFallenUsersAsync().ConfigureAwait(false);
-        await this.PullMonstersAsync(changeEvent).ConfigureAwait(false);
+        await this.PullMonstersAsync().ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -417,6 +417,9 @@ public sealed class ChaosCastleContext : MiniGameContext
 
                 await this.UpdateStateForAllAsync().ConfigureAwait(false);
 
+                // MuCow: a monster that walked or was pushed off the edge goes back on the floor.
+                await this.PullMonstersAsync().ConfigureAwait(false);
+
                 if (this.HasGameEnded())
                 {
                     this.FinishEvent();
@@ -531,104 +534,70 @@ public sealed class ChaosCastleContext : MiniGameContext
         this.Logger.LogDebug("Monsters created.");
     }
 
-    private async ValueTask PullMonstersAsync(MiniGameChangeEvent changeEvent)
+    /// <summary>
+    /// Puts every living monster that stands where the floor fell back on the nearest ground.
+    /// MuCow: OpenMU only tried 5 steps towards the middle and left the rest floating over the void;
+    /// it also ran only when the floor fell, so a monster walking or pushed there later stayed too.
+    /// Now it searches outwards ring by ring and runs every second of the event loop as well.
+    /// </summary>
+    private async ValueTask PullMonstersAsync()
     {
-        // Determine middle:
-        var minX = changeEvent.TerrainChanges.Min(c => c.StartX);
-        var maxX = changeEvent.TerrainChanges.Max(c => c.EndX);
-        var minY = changeEvent.TerrainChanges.Min(c => c.StartY);
-        var maxY = changeEvent.TerrainChanges.Max(x => x.EndY);
-
-        var middlePoint = new Point((byte)((minX + maxX) / 2), (byte)((minY + maxY) / 2));
-
         var walkMap = this.Map.Terrain.WalkMap;
+        var size = walkMap.GetLength(0);
 
-        var monstersNeedPull = this._monsters.Keys
-            .Where(m => !walkMap[m.Position.X, m.Position.Y])
-            .Where(m => m.IsAlive);
-
-        bool MoveByX(byte distance, ref Point resultTarget, bool setTargetAnyway = false)
+        Point? NearestGround(Point from)
         {
-            var offset = new Point(0, distance);
-            var target = resultTarget;
-            if (target.Y < middlePoint.Y)
+            const int maxRadius = 20;
+            for (var radius = 1; radius <= maxRadius; radius++)
             {
-                target += offset;
-            }
-            else if (target.Y > middlePoint.Y)
-            {
-                target -= offset;
-            }
-            else
-            {
-                // we're already good to go!
-            }
-
-            return EvaluateTarget(target, ref resultTarget, setTargetAnyway);
-        }
-
-        bool MoveByY(byte distance, ref Point resultTarget, bool setTargetAnyway = false)
-        {
-            var offset = new Point(distance, 0);
-            var target = resultTarget;
-            if (target.X < middlePoint.X)
-            {
-                target += offset;
-            }
-            else if (target.X > middlePoint.X)
-            {
-                target -= offset;
-            }
-            else
-            {
-                // we're already good to go!
-            }
-
-            return EvaluateTarget(target, ref resultTarget, setTargetAnyway);
-        }
-
-        bool MoveByXandY(byte distance, ref Point resultTarget)
-        {
-            var target = resultTarget;
-            MoveByX(distance, ref target, true);
-            MoveByY(distance, ref target, true);
-            return EvaluateTarget(target, ref resultTarget, false);
-        }
-
-        bool EvaluateTarget(Point target, ref Point resultTarget, bool setTargetAnyway)
-        {
-            if (walkMap[target.X, target.Y])
-            {
-                resultTarget = target;
-                return true;
-            }
-
-            if (setTargetAnyway)
-            {
-                resultTarget = target;
-            }
-
-            return false;
-        }
-
-        foreach (var monster in monstersNeedPull)
-        {
-            var moved = false;
-            for (byte dist = 1; dist <= 5; dist++)
-            {
-                var target = monster.Position;
-                if (MoveByX(dist, ref target)
-                    || MoveByY(dist, ref target)
-                    || MoveByXandY(dist, ref target))
+                Point? best = null;
+                var bestDistance = int.MaxValue;
+                for (var dx = -radius; dx <= radius; dx++)
                 {
-                    this.Logger.LogDebug("Moving {monster} by {dist} steps to {target}", monster, dist, target);
-                    await monster.MoveAsync(target).ConfigureAwait(false);
-                    moved = true;
-                    break;
+                    for (var dy = -radius; dy <= radius; dy++)
+                    {
+                        if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != radius)
+                        {
+                            continue;
+                        }
+
+                        var x = from.X + dx;
+                        var y = from.Y + dy;
+                        if (x < 0 || y < 0 || x >= size || y >= size || !walkMap[x, y])
+                        {
+                            continue;
+                        }
+
+                        var distance = (dx * dx) + (dy * dy);
+                        if (distance < bestDistance)
+                        {
+                            bestDistance = distance;
+                            best = new Point((byte)x, (byte)y);
+                        }
+                    }
+                }
+
+                if (best is not null)
+                {
+                    return best;
                 }
             }
 
-            if (!moved)
+            return null;
+        }
+
+        var monstersNeedPull = this._monsters.Keys
+            .Where(m => m.IsAlive && !walkMap[m.Position.X, m.Position.Y])
+            .ToList();
+
+        foreach (var monster in monstersNeedPull)
+        {
+            if (NearestGround(monster.Position) is { } target)
+            {
+                this.Logger.LogDebug("Moving {monster} to {target}", monster, target);
+                await monster.MoveAsync(target).ConfigureAwait(false);
+            }
+            else
             {
                 this.Logger.LogDebug("Couldn't move monster {monster} to valid coordinate.", monster);
             }
