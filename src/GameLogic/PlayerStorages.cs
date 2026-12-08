@@ -73,8 +73,22 @@ internal sealed class PlayerStorages
 
             if (this.BackupInventory is { } backupInventory)
             {
-                await this.RestoreBackupInventoryAsync(inventory, backupInventory).ConfigureAwait(false);
-                return;
+                // MuWeb: only a trade takes a backup of the inventory. One left without a trade (none is
+                // expected any more) would roll the whole inventory back to the moment it was taken:
+                // everything bought, dropped or opened since would vanish and everything sold would come
+                // back - and the following saves fail, because the sold items are deleted in the database.
+                if (this._player.TradingPartner is not null)
+                {
+                    await this.RestoreBackupInventoryAsync(inventory, backupInventory).ConfigureAwait(false);
+                    return;
+                }
+
+                this._player.Logger.LogWarning(
+                    "[Backup] Discarded a stale inventory backup of {Player} ({Count} items) when leaving the game; opened NPC: {Npc}.",
+                    this._player.Name,
+                    backupInventory.Items.Count,
+                    this._player.OpenedNpc?.Definition.Number);
+                this.BackupInventory = null;
             }
 
             if (this.TemporaryStorage is not { ItemStorage.Items.Count: > 0 } temporaryStorage)

@@ -55,13 +55,6 @@ public class TalkNpcAction
             await Task.Delay(500).ConfigureAwait(false);
             await player.InvokeViewPlugInAsync<IOpenNpcWindowPlugIn>(p => p.OpenNpcWindowAsync(npcStats.NpcWindow != NpcWindow.Undefined ? npcStats.NpcWindow : NpcWindow.Merchant)).ConfigureAwait(false);
             await player.InvokeViewPlugInAsync<IShowMerchantStoreItemListPlugIn>(p => p.ShowMerchantStoreItemListAsync(npcStats.MerchantStore.GetOfferedItems(), StoreKind.Normal)).ConfigureAwait(false);
-
-            // MuCow: a merchant who also mixes (the Chaos Goblin sells the Talisman of Chaos Assembly)
-            // keeps the backup of a mixing NPC, as the dialog path below.
-            if (npcStats.ItemCraftings.Any())
-            {
-                player.BackupInventory = new BackupItemStorage(player.Inventory!.ItemStorage);
-            }
         }
         else
         {
@@ -147,10 +140,12 @@ public class TalkNpcAction
                 break;
         }
 
-        if (npcStats.ItemCraftings.Any())
-        {
-            player.BackupInventory = new BackupItemStorage(player.Inventory!.ItemStorage);
-        }
+        // MuWeb: no backup of the inventory for a crafting NPC. Restored on a disconnect, it undid
+        // everything done while the dialog was open - items sold to the NPC (it's a merchant, too)
+        // came back although deleted in the database, so every later save failed; bought items, jewels
+        // unpacked and potions used vanished; items dropped came back while still on the ground.
+        // The items put into the machine are in the temporary storage, which is returned to the
+        // inventory on a disconnect anyway (see PlayerStorages.RestoreTemporaryStorageItemsAsync).
     }
 
     private async ValueTask ShowLegacyQuestDialogAsync(Player player)

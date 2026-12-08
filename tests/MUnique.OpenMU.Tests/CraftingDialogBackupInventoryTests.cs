@@ -68,29 +68,113 @@ public class CraftingDialogBackupInventoryTests
     }
 
     /// <summary>
-    /// Verifies that a disconnect while the crafting dialog is still open restores the backup, which
-    /// puts the item in the machine back into its inventory slot.
+    /// Verifies that a disconnect while the crafting dialog is still open returns the item in the
+    /// machine to the inventory, without any backup of the inventory.
     /// </summary>
     [Test]
-    public async ValueTask DisconnectWhileTheCraftingDialogIsOpenRestoresTheBackupAsync()
+    public async ValueTask DisconnectWhileTheCraftingDialogIsOpenReturnsTheMachineItemsAsync()
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         var inventory = InventoryOf(player).ItemStorage;
         var ingredient = CreateItem();
         Assert.That(await InventoryOf(player).AddItemAsync(ingredient).ConfigureAwait(false), Is.True);
-        var ingredientSlot = ingredient.ItemSlot;
         await new TalkNpcAction().TalkToNpcAsync(player, CreateCraftingNpc()).ConfigureAwait(false);
         await PutIntoTheMachineAsync(player, ingredient).ConfigureAwait(false);
-        Assert.That(player.BackupInventory, Is.Not.Null);
+        Assert.That(player.BackupInventory, Is.Null);
+
+        await player.RemoveFromGameAsync().ConfigureAwait(false);
+
+        Assert.That(inventory.Items.Count(item => ReferenceEquals(item, ingredient)), Is.EqualTo(1));
+    }
+
+    /// <summary>
+    /// Verifies that what is done while the crafting dialog is open (the Chaos Goblin is a merchant,
+    /// too) is kept on a disconnect: a sold or dropped item doesn't come back, a bought item and the
+    /// money stay.
+    /// </summary>
+    [Test]
+    public async ValueTask ChangesWithTheCraftingDialogOpenSurviveADisconnectAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var inventory = InventoryOf(player).ItemStorage;
+        var sold = CreateItem();
+        Assert.That(await InventoryOf(player).AddItemAsync(sold).ConfigureAwait(false), Is.True);
+        await new TalkNpcAction().TalkToNpcAsync(player, CreateCraftingNpc()).ConfigureAwait(false);
+
+        await InventoryOf(player).RemoveItemAsync(sold).ConfigureAwait(false);
+        var bought = CreateItem();
+        Assert.That(await InventoryOf(player).AddItemAsync(bought).ConfigureAwait(false), Is.True);
+        inventory.Money = GainedMoney;
 
         await player.RemoveFromGameAsync().ConfigureAwait(false);
 
         Assert.Multiple(() =>
         {
-            Assert.That(inventory.Items.Count(item => ReferenceEquals(item, ingredient)), Is.EqualTo(1));
-            Assert.That(ingredient.ItemSlot, Is.EqualTo(ingredientSlot));
-            Assert.That(player.BackupInventory, Is.Null);
+            Assert.That(inventory.Items, Does.Not.Contain(sold));
+            Assert.That(inventory.Items, Does.Contain(bought));
+            Assert.That(inventory.Money, Is.EqualTo(GainedMoney));
         });
+    }
+
+    /// <summary>
+    /// Verifies that closing a crafting dialog after a map change (which is allowed while the dialog
+    /// is open and already puts the player back into the world) still drops its backup, so that a
+    /// later disconnect doesn't roll the inventory back.
+    /// </summary>
+    [Test]
+    public async ValueTask ClosingTheCraftingDialogAfterAMapChangeDropsTheBackupAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var inventory = InventoryOf(player).ItemStorage;
+        await new TalkNpcAction().TalkToNpcAsync(player, CreateCraftingNpc()).ConfigureAwait(false);
+        await ChangeMapAsync(player).ConfigureAwait(false);
+        await new CloseNpcDialogAction().CloseNpcDialogAsync(player).ConfigureAwait(false);
+
+        var loot = CreateItem();
+        Assert.That(await InventoryOf(player).AddItemAsync(loot).ConfigureAwait(false), Is.True);
+
+        await player.RemoveFromGameAsync().ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(player.BackupInventory, Is.Null);
+            Assert.That(player.OpenedNpc, Is.Null);
+            Assert.That(inventory.Items, Does.Contain(loot));
+        });
+    }
+
+    /// <summary>
+    /// Verifies that a backup without a trade (none is taken any more, but one would roll the inventory
+    /// back) is discarded on a disconnect: what was gained stays, what was sold
+    /// doesn't come back.
+    /// </summary>
+    [Test]
+    public async ValueTask StaleBackupIsDiscardedOnADisconnectAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var inventory = InventoryOf(player).ItemStorage;
+        var sold = CreateItem();
+        Assert.That(await InventoryOf(player).AddItemAsync(sold).ConfigureAwait(false), Is.True);
+        player.BackupInventory = new BackupItemStorage(inventory);
+
+        await InventoryOf(player).RemoveItemAsync(sold).ConfigureAwait(false);
+        var loot = CreateItem();
+        Assert.That(await InventoryOf(player).AddItemAsync(loot).ConfigureAwait(false), Is.True);
+
+        await player.RemoveFromGameAsync().ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(player.BackupInventory, Is.Null);
+            Assert.That(inventory.Items, Does.Contain(loot));
+            Assert.That(inventory.Items, Does.Not.Contain(sold));
+        });
+    }
+
+    private static async ValueTask ChangeMapAsync(Player player)
+    {
+        Assert.That(await player.PlayerState.TryAdvanceToAsync(PlayerState.ChangingMap).ConfigureAwait(false), Is.True);
+        Assert.That(await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false), Is.True);
     }
 
     private static async ValueTask PutIntoTheMachineAsync(Player player, Item item)

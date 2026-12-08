@@ -21,7 +21,14 @@ public class CloseNpcDialogAction
     {
         using var loggerScope = player.Logger.BeginScope(this.GetType());
         var npc = player.OpenedNpc;
-        if (npc != null && await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false))
+
+        // MuWeb: a map change is allowed while a dialog is opened (some NPCs warp), and it leaves the
+        // player in the world with the NPC still set. Its close request then can't advance the state
+        // any more, but it must still close the NPC - otherwise the backup of a crafting NPC stays
+        // and the next logout rolls the inventory back to the moment the dialog was opened.
+        if (npc != null
+            && (await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false)
+                || player.PlayerState.CurrentState == PlayerState.EnteredWorld))
         {
             player.Logger.LogDebug($"Player {player.SelectedCharacter?.Name} closes NPC {player.OpenedNpc}");
             player.OpenedNpc = null;
