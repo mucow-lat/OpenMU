@@ -881,7 +881,16 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
         bool isPvpDamage = attacker is Player or IPlayerSurrogate;
         float damage = isPvpDamage ? hitInfo.TotalDamage : attacker.Attributes[Stats.MinimumPhysBaseDmg];
-        await this.DecreaseItemDurabilityAfterHitAsync(damage, isPvpDamage, skill, hitInfo.PetDamage).ConfigureAwait(false);
+        var wearsArmor = true;
+        if (!isPvpDamage && PvmHitFloors.For?.Invoke(attacker, this) is { } floors && floors != default)
+        {
+            // mu-cow: the armor wears from the original monster, as the pets: its damage without the server's
+            // scale, and only on the hits the original monster would land (PetDamage is 0 on the others).
+            damage /= Math.Max(1, floors.DamageScale);
+            wearsArmor = hitInfo.PetDamage > 0;
+        }
+
+        await this.DecreaseItemDurabilityAfterHitAsync(damage, !isPvpDamage && wearsArmor, skill, hitInfo.PetDamage).ConfigureAwait(false);
 
         if (attacker as IPlayerSurrogate is { } playerSurrogate)
         {
@@ -2337,12 +2346,16 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         }
     }
 
-    private async ValueTask DecreaseItemDurabilityAfterHitAsync(float damage, bool isPvpDamage, SkillEntry? skill, float petDamage)
+    private async ValueTask DecreaseItemDurabilityAfterHitAsync(float damage, bool wearsArmor, SkillEntry? skill, float petDamage)
     {
-        if (!isPvpDamage)
+        if (wearsArmor)
         {
-            var randomDefensiveItem = this.Inventory?.EquippedItems.Where(ItemExtensions.IsDefensiveItem).SelectRandom();
-            if (randomDefensiveItem is { Durability: > 0.0 })
+            // mu-cow: as the original (xMuPP CAttack::ArmorDurabilityDown), one of the six defensive slots is
+            // drawn, the shield's included; an empty slot (or a weapon in the shield's hand) wears nothing.
+            var slot = (byte)Rand.NextInt(InventoryConstants.RightHandSlot, InventoryConstants.BootsSlot + 1);
+            var randomDefensiveItem = this.Inventory?.GetItem(slot);
+            if (randomDefensiveItem is { Durability: > 0.0 }
+                && (slot != InventoryConstants.RightHandSlot || randomDefensiveItem.IsShield()))
             {
                 await this.DecreaseDefenseItemDurabilityAsync(randomDefensiveItem, damage).ConfigureAwait(false);
             }
@@ -2430,8 +2443,15 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             return;
         }
 
-        var damageToDefenseRatio = damage / (itemDefense * itemDefenseFactor);
-        var decrement = damageToDefenseRatio / (this.GameContext.Configuration.DamagePerOneItemDurability * itemDurationIncrease);
+        // mu-cow: whole points as the original (integer division in xMuPP CItem::ArmorDurabilityDown): a piece
+        // whose defense outweighs the monster's damage doesn't wear; one point goes when the sum passes 69.
+        var damageToDefenseRatio = Math.Floor(damage / (itemDefense * itemDefenseFactor));
+        if (damageToDefenseRatio <= 0)
+        {
+            return;
+        }
+
+        var decrement = damageToDefenseRatio / ((this.GameContext.Configuration.DamagePerOneItemDurability + 1) * itemDurationIncrease);
         await this.DecreaseItemDurabilityAsync(targetItem, decrement).ConfigureAwait(false);
     }
 
@@ -2481,7 +2501,9 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         else if (identifier == ItemConstants.Fenrir)
         {
             decrement = 1 + (damage * damageFactor / (damagePerOnePetDurability * itemDurationIncrease));
-            decrement /= attributes[Stats.ArcheryMaxDmg] > 0 ? 160 : 200;
+
+            // mu-cow: 200 for every class, as xMuPP CAttack::FenrirSprite (OpenMU's 160 for elves is later).
+            decrement /= 200;
         }
         else
         {
@@ -2580,7 +2602,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         }
         else
         {
-            defenseFactor = 2;
+            // mu-cow: the target's defense counts once, as xMuPP CItem::WeaponDurabilityDown (OpenMU doubled it).
+            defenseFactor = 1;
             weaponDamageFactor = 1.5 * weaponAttributeValue;
 
             if (attributes[Stats.ArcheryAttackMode] > 0)
@@ -2600,6 +2623,13 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             && pu.Boost?.ConstantValue is { } socketInc)
         {
             defenseToDamageRatio -= defenseToDamageRatio * socketInc.Value;
+        }
+
+        // mu-cow: whole points as the original (integer division): a weapon stronger than the target's defense doesn't wear.
+        defenseToDamageRatio = Math.Floor(defenseToDamageRatio);
+        if (defenseToDamageRatio <= 0)
+        {
+            return;
         }
 
         var decrement = defenseToDamageRatio / (hitsPerOneItemDurability * itemDurationIncrease);

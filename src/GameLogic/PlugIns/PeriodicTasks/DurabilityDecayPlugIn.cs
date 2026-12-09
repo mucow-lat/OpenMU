@@ -43,7 +43,8 @@ public class DurabilityDecayPlugIn : IPeriodicTaskPlugIn
                     {
                         var identifier = new ItemIdentifier(item.Definition!.Number, item.Definition.Group);
                         var isTransformationRing = item.IsTransformationRing();
-                        if (attributes[Stats.IsInSafezone] < 1 || isTransformationRing || item.IsWing())
+                        // mu-cow: wings wear outside the safezone only, as xMuPP CObjectManager::CharacterItemDurationDown.
+                        if (attributes[Stats.IsInSafezone] < 1 || isTransformationRing)
                         {
                             double decrementWeight = identifier switch
                             {
