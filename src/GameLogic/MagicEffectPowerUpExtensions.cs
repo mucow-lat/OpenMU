@@ -44,14 +44,8 @@ public static class MagicEffectPowerUpExtensions
         AddSkillPowersToResult(skill.MagicEffectDef.PowerUpDefinitions, ref result);
         AddSkillPowersToResult(skill.MagicEffectDef.PowerUpDefinitionsPvp, ref resultPvp);
 
-        // The server's modifiers (PvpModifiers): the power of a buff, and the duration and chance of an
-        // effect on players.
-        if (PvpModifiers.BuffScale is { } buffScale && buffScale(player, skill) is > 0 and var buff && Math.Abs(buff - 1) > 0.0001f)
-        {
-            Scale(result, buff);
-            Scale(resultPvp, buff);
-        }
-
+        // The server's modifiers (PvpModifiers): the duration and chance of an effect on players. The
+        // power of a buff is scaled per target, when it is applied (PvpModifiers.ScaleBuff).
         if (PvpModifiers.EffectOnPlayers is { } effectOf && effectOf(player, skill) is var effect)
         {
             if (effect.DurationScale > 0 && Math.Abs(effect.DurationScale - 1) > 0.0001f)
@@ -78,17 +72,6 @@ public static class MagicEffectPowerUpExtensions
         {
             skillEntry.PowerUpChance = new CombinedElement(skillEntry.PowerUpChance, new ConstantElement(bonusChance));
             skillEntry.PowerUpChancePvp = new CombinedElement(skillEntry.PowerUpChancePvp, new ConstantElement(bonusChance));
-        }
-
-        static void Scale((AttributeDefinition Target, IElement BuffPowerUp)[] powerUps, float scale)
-        {
-            for (var i = 0; i < powerUps.Length; i++)
-            {
-                if (powerUps[i].BuffPowerUp is { } element)
-                {
-                    powerUps[i] = (powerUps[i].Target, new ScaledElement(element, scale));
-                }
-            }
         }
 
         void AddSkillPowersToResult(ICollection<PowerUpDefinition> powerUps, ref (AttributeDefinition Target, IElement BuffPowerUp)[] result)

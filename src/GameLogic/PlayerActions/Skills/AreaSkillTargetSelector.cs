@@ -158,6 +158,22 @@ public static class AreaSkillTargetSelector
     }
 
     /// <summary>
+    /// Whether a tile is within the radius of a center as the original measures an area skill
+    /// (CSkillManager::CheckSkillRadio: the straight distance, not rounded, at most the radius): a
+    /// circle, 29 tiles for a radius of 3, where the map's own range search is a square of 49.
+    /// </summary>
+    /// <param name="center">The center of the area.</param>
+    /// <param name="tile">The tile of the target.</param>
+    /// <param name="radius">The radius in tiles.</param>
+    /// <returns><c>true</c> if the tile is inside the circle.</returns>
+    internal static bool IsWithinRadius(Point center, Point tile, int radius)
+    {
+        var dx = center.X - tile.X;
+        var dy = center.Y - tile.Y;
+        return (dx * dx) + (dy * dy) <= radius * radius;
+    }
+
+    /// <summary>
     /// Gets the radius in which a target-area skill can hit targets around its aimed center.
     /// </summary>
     /// <param name="skill">The skill.</param>
@@ -202,6 +218,11 @@ public static class AreaSkillTargetSelector
         {
             var filter = GetLaneFilter(areaSkillSettings);
             targetsInRange = targetsInRange.Where(a => filter.IsTargetWithinBounds(player, a, rotation));
+        }
+        else
+        {
+            // MuCow: the map hands back a square of the range to each side; the original hits a circle.
+            targetsInRange = targetsInRange.Where(a => IsWithinRadius(queryCenter, a.Position, queryRange));
         }
 
         if (GetTargetAreaRadius(skill) is { } targetAreaRadius)

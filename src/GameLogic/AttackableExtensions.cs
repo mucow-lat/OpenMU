@@ -341,6 +341,13 @@ public static class AttackableExtensions
             scale *= defender.Attributes[Stats.DamageReceiveDecrement];
         }
 
+        // mu-cow: the pet wears from the damage after its own protection (Angel, Dinorant, Dark Horse, blue
+        // Fenrir), as xMuPP, where CAttack::DamageSprite comes after HelperSprite's reductions.
+        if (petDamage > 1)
+        {
+            petDamage = Math.Max(1, (int)(petDamage * defender.Attributes[Stats.DamageReceiveDecrement]));
+        }
+
         if (skill != null)
         {
             // MuCow: the Magic Gladiator's x2 is for his sword skills only. The original (xMuPP
@@ -449,6 +456,35 @@ public static class AttackableExtensions
             scale *= pvp.DamageMultiplier;
         }
 
+        // MuCow: the server's factors of the fights against monsters (PvmModifiers), at the end as the
+        // ones between players: what a player (their pet, their summon) does to a monster, and what a
+        // monster does to a player.
+        if (!isPvp && dmg > 0)
+        {
+            var pvm = 0f;
+            if (defender is Player hunted)
+            {
+                if (attacker is Monster { SummonedBy: null } && PvmModifiers.DamageTaken is { } takenOf)
+                {
+                    pvm = takenOf(attacker, hunted);
+                }
+            }
+            else if (PvmModifiers.DamageDealt is { } dealtOf && (attackerPlayer ?? (attacker as Monster)?.SummonedBy) is { } hunter)
+            {
+                pvm = dealtOf(hunter, defender, skill);
+            }
+            else
+            {
+                // A monster against a summon: as it is.
+            }
+
+            if (pvm > 0 && Math.Abs(pvm - 1) > 0.0001f)
+            {
+                dmg = Math.Max(1, (int)(dmg * pvm));
+                scale *= pvm;
+            }
+        }
+
         if (measure && dmg > 0)
         {
             SupportMeter.Absorb(defender, absorbed * absorbedScale * scale);
@@ -521,6 +557,12 @@ public static class AttackableExtensions
 
         var duration = target is Player ? skillEntry.PowerUpDurationPvp! : skillEntry.PowerUpDuration!;
         var powerUps = target is Player ? skillEntry.PowerUpsPvp! : skillEntry.PowerUps!;
+        if (attacker is Player caster)
+        {
+            // MuCow: the power of a buff as this target gets it (PvpModifiers.BuffScale).
+            powerUps = PvpModifiers.ScaleBuff(powerUps, caster, target, skillEntry.Skill!);
+        }
+
         await target.ApplyMagicEffectAsync(attacker, skillEntry.Skill!.MagicEffectDef!, duration, hitInfo, powerUps).ConfigureAwait(false);
     }
 
@@ -739,10 +781,22 @@ public static class AttackableExtensions
         return result;
     }
 
+    /// <summary>
+    /// Gets or sets a filter that says whether a target may be pushed by <see cref="MoveRandomlyAsync"/>
+    /// (sword skills that move the target, lightning). Null pushes every target. MuCow: bosses,
+    /// semi-bosses and golden monsters stand still, so the archers can keep aiming at them.
+    /// </summary>
+    public static Func<IAttackable, bool>? CanBeMovedFilter { get; set; }
+
     /// <summary>Moves the target randomly.</summary>
     /// <param name="target">The target.</param>
     public static async ValueTask MoveRandomlyAsync(this IAttackable target)
     {
+        if (CanBeMovedFilter is { } canBeMoved && !canBeMoved(target))
+        {
+            return;
+        }
+
         if (target is IMovable movable && target.CurrentMap is { } map)
         {
             var terrain = map.Terrain;

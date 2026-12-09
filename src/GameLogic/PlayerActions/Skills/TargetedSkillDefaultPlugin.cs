@@ -216,7 +216,7 @@ public class TargetedSkillDefaultPlugin : TargetedSkillPluginBase
                 // and always the explicit target.
                 var center = targetedTarget.Position;
                 var targetsOfTarget = (targetedTarget.CurrentMap?.GetAttackablesInRange(center, skill.ImplicitTargetRange + WalkingBucketMargin) ?? [])
-                    .Where(a => a == targetedTarget || a.IsInRange(center, skill.ImplicitTargetRange))
+                    .Where(a => a == targetedTarget || AreaSkillTargetSelector.IsWithinRadius(center, a.Position, skill.ImplicitTargetRange)) // MuCow: a circle, as the original
                     .ToList();
                 if (!targetsOfTarget.Contains(targetedTarget))
                 {

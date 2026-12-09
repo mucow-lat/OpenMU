@@ -30,16 +30,16 @@ public static class PvpModifiers
     public static Func<Player, Player, SkillEntry, float>? HealScale { get; set; }
 
     /// <summary>
-    /// Gets or sets the factor of the power-ups of a player's buff skill (e.g. Greater Defense), for
-    /// any target; 0 or 1 for the original. Applied when the skill's power-ups are created, so an
-    /// online player gets a change after re-entering the game.
+    /// Gets or sets the factor of the power-ups of a player's buff skill (e.g. Greater Defense) on
+    /// the target it is cast on (the caster, a party member, a monster); 0 or 1 for the original.
+    /// Asked each time the effect is applied, so a change counts from the next cast.
     /// </summary>
-    public static Func<Player, Skill, float>? BuffScale { get; set; }
+    public static Func<Player, IAttackable, Skill, float>? BuffScale { get; set; }
 
     /// <summary>
     /// Gets or sets the factors of the duration and the chance of a player's skill effect on
     /// players (freeze, stun, ...); <c>default</c>, 0 or 1 for the original. Applied when the
-    /// skill's power-ups are created, as <see cref="BuffScale"/>.
+    /// skill's power-ups are created, so a change counts once they are made again.
     /// </summary>
     public static Func<Player, Skill, PvpEffect>? EffectOnPlayers { get; set; }
 
@@ -54,6 +54,33 @@ public static class PvpModifiers
     /// target <see cref="IsPvpTarget"/> says yes to; as <see cref="For"/>.
     /// </summary>
     public static Func<Player, IAttackable, SkillEntry?, PvpHitSource, PvpHit>? ForTarget { get; set; }
+
+    /// <summary>
+    /// The power-ups of a buff skill scaled for one target, kept per original array and factor: the
+    /// buffs are cast again every minute for hours, and each scaled element listens to its original.
+    /// </summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, System.Collections.Concurrent.ConcurrentDictionary<float, (AttributeDefinition Target, IElement BuffPowerUp)[]>> ScaledBuffs = new();
+
+    /// <summary>
+    /// Gets the power-ups of the caster's buff skill as the target gets them: <see cref="BuffScale"/>'s
+    /// factor on each (<see cref="ScaledBuffElement"/>), or the same array without a hook or a factor.
+    /// </summary>
+    /// <param name="powerUps">The power-ups of the skill.</param>
+    /// <param name="caster">The player who casts.</param>
+    /// <param name="target">The target of the effect.</param>
+    /// <param name="skill">The skill.</param>
+    /// <returns>The power-ups to apply.</returns>
+    public static (AttributeDefinition Target, IElement BuffPowerUp)[] ScaleBuff((AttributeDefinition Target, IElement BuffPowerUp)[] powerUps, Player caster, IAttackable target, Skill skill)
+    {
+        if (BuffScale is not { } buffScale || buffScale(caster, target, skill) is not (> 0 and var scale) || Math.Abs(scale - 1) < 0.0001f)
+        {
+            return powerUps;
+        }
+
+        return ScaledBuffs.GetOrCreateValue(powerUps).GetOrAdd(
+            scale,
+            factor => powerUps.Select(p => (p.Target, (IElement)new ScaledBuffElement(p.BuffPowerUp, factor, p.Target.MaximumValue))).ToArray());
+    }
 }
 
 /// <summary>
@@ -113,6 +140,62 @@ public sealed class ScaledElement : IElement
 
     /// <inheritdoc />
     public float Value => this._inner.Value * this._scale;
+
+    /// <inheritdoc />
+    public AggregateType AggregateType => this._inner.AggregateType;
+
+    /// <inheritdoc />
+    public override string ToString() => $"{this._inner} x {this._scale}";
+}
+
+/// <summary>
+/// A buff's power-up times a factor, as it counts on its target. A multiplier keeps its neutral 1
+/// and only its distance to it is scaled (x1.5 at 0.5 is x1.25; x1, a placeholder, stays x1). A
+/// value past the maximum of its attribute is scaled from that maximum, or a capped buff (Soul
+/// Barrier) would stay at its cap whatever the factor.
+/// </summary>
+public sealed class ScaledBuffElement : IElement
+{
+    private readonly IElement _inner;
+    private readonly float _scale;
+    private readonly float? _maximum;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="ScaledBuffElement"/> class.
+    /// </summary>
+    /// <param name="inner">The element to scale.</param>
+    /// <param name="scale">The factor.</param>
+    /// <param name="maximum">The maximum of the attribute the element adds to, if it has one.</param>
+    public ScaledBuffElement(IElement inner, float scale, float? maximum)
+    {
+        this._inner = inner;
+        this._scale = scale;
+        this._maximum = maximum;
+        inner.ValueChanged += (_, _) => this.ValueChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <inheritdoc />
+    public event EventHandler? ValueChanged;
+
+    /// <inheritdoc />
+    public float Value
+    {
+        get
+        {
+            var value = this._inner.Value;
+            if (this.AggregateType == AggregateType.Multiplicate)
+            {
+                return 1 + ((value - 1) * this._scale);
+            }
+
+            if (this._maximum is { } maximum && value > maximum)
+            {
+                value = maximum;
+            }
+
+            return value * this._scale;
+        }
+    }
 
     /// <inheritdoc />
     public AggregateType AggregateType => this._inner.AggregateType;
