@@ -96,7 +96,8 @@ public sealed class ItemPickupHandler
         var nearestDistance = double.MaxValue;
         foreach (var drop in drops)
         {
-            if (this._ignoredDrops.ContainsKey(drop.Id) || !this.ShouldPickUpDrop(drop))
+            // MuCow: a valuable drop still settling (DroppedItem.IsSettling) is left for now, not ignored.
+            if (this._ignoredDrops.ContainsKey(drop.Id) || drop is DroppedItem { IsSettling: true } || !this.ShouldPickUpDrop(drop))
             {
                 continue;
             }

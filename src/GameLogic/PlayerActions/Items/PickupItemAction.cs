@@ -194,6 +194,13 @@ public class PickupItemAction
             return (false, null);
         }
 
+        if (droppedItem.IsSettling)
+        {
+            // Quiet: whoever holds the pickup key asks again and again until it has settled.
+            LogRefusal(player, droppedItem, "still settling");
+            return (false, null);
+        }
+
         if (IsLimitReached(player, droppedItem.Item))
         {
             var itemName = string.Empty;

@@ -17,6 +17,13 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
     private static readonly TimeSpan TimeUntilDropIsFree = TimeSpan.FromSeconds(10);
 
     /// <summary>
+    /// How long a valuable drop lies on the ground before anyone, its owners too, can pick it up (MuCow,
+    /// 2026-12-09: players held Space or used scripts to take boss drops before they touched the ground;
+    /// now everybody sees what fell and the race starts at the same time for all).
+    /// </summary>
+    private static readonly TimeSpan SettleTime = TimeSpan.FromSeconds(2);
+
+    /// <summary>
     /// Gets the pickup lock. Used to synchronize pickup requests from the players.
     /// </summary>
     private readonly AsyncLock _pickupLock = new();
@@ -92,6 +99,20 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
     public bool OwnersOnly { get; init; }
 
     /// <summary>
+    /// Gets a value indicating whether this drop waits <see cref="SettleTime"/> before it can be picked up
+    /// although it is neither excellent nor ancient (MuCow: the bosses' drops, like Red Dragon's jewels).
+    /// </summary>
+    public bool SettlesBeforePickup { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether this drop is still settling: a valuable item a monster or a boss
+    /// dropped (not one a player dropped) during its first <see cref="SettleTime"/> on the ground.
+    /// </summary>
+    public bool IsSettling =>
+        DateTime.UtcNow < this._dropTimestamp.Add(SettleTime)
+        && (this.SettlesBeforePickup || (this._dropper is null && (this.Item.IsExcellent() || this.Item.IsAncient())));
+
+    /// <summary>
     /// Gets a value indicating whether the owner-pickup priority period is still active.
     /// </summary>
     public bool IsOwnerPickupPriorityActive => DateTime.UtcNow < this._dropTimestamp.Add(TimeUntilDropIsFree);
@@ -110,7 +131,7 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
     public async ValueTask<(bool Success, Item? StackTarget)> TryPickUpByAsync(Player player)
     {
         Item? stackTarget = null;
-        if (!this._availableToPick || (this.OwnersOnly && !this.IsPlayerAnOwner(player)))
+        if (!this._availableToPick || this.IsSettling || (this.OwnersOnly && !this.IsPlayerAnOwner(player)))
         {
             return (false, stackTarget);
         }
