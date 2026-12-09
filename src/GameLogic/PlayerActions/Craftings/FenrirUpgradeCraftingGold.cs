@@ -13,9 +13,17 @@ using MUnique.OpenMU.GameLogic.Views.NPC;
 /// <summary>
 /// A crafting to upgrade a Red Fenrir to a Blue, Black or Golden one.
 /// A golden can be crafted by adding only excellent items to the mix.
+/// MuCow (2026-12-09): the golden one needs an excellent item +13 with option and has a fixed,
+/// lower chance; a Horn which already has a color is not accepted (its options would stack).
 /// </summary>
 public class FenrirUpgradeCraftingGold : BaseItemCraftingHandler
 {
+    /// <summary>The lowest item level of the excellent item which makes the golden Fenrir.</summary>
+    private const byte GoldMinimumItemLevel = 13;
+
+    /// <summary>The fixed success chance of the golden Fenrir, in percent.</summary>
+    private const byte GoldSuccessRate = 30;
+
     private readonly ItemPriceCalculator _priceCalculator = new();
 
     /// <inheritdoc/>
@@ -25,16 +33,16 @@ public class FenrirUpgradeCraftingGold : BaseItemCraftingHandler
         items = new List<CraftingRequiredItemLink>(4);
         var inputItems = player.TemporaryStorage!.Items.ToList();
         var itemsLevelAndOption4gold = inputItems
-            .Where(item => item.Level >= 11
+            .Where(item => item.Level >= GoldMinimumItemLevel
                 && item.ItemOptions.Any(o => o.ItemOption?.OptionType == ItemOptionTypes.Option)
                 && item.IsExcellent())
             .ToList();
         var itemsLevelAndOption4 = inputItems
-            .Where(item => (item.Level >= 11
+            .Where(item => (item.Level >= GoldMinimumItemLevel
                     && item.ItemOptions.Any(o => o.ItemOption?.OptionType == ItemOptionTypes.Option)
                     && !item.IsExcellent())
                 || (item.Level >= 4
-                    && item.Level <= 10
+                    && item.Level < GoldMinimumItemLevel
                     && item.ItemOptions.Any(o => o.ItemOption?.OptionType == ItemOptionTypes.Option)))
             .ToList();
         var randomWeapons = itemsLevelAndOption4
@@ -109,6 +117,14 @@ public class FenrirUpgradeCraftingGold : BaseItemCraftingHandler
             return CraftingResult.LackingMixItems;
         }
 
+        if (hornOfFenrir.ItemOptions.Any(o => o.ItemOption?.OptionType == ItemOptionTypes.BlackFenrir
+                || o.ItemOption?.OptionType == ItemOptionTypes.BlueFenrir
+                || o.ItemOption?.OptionType == ItemOptionTypes.GoldFenrir))
+        {
+            // Only a red Fenrir can be upgraded
+            return CraftingResult.IncorrectMixItems;
+        }
+
         inputItems.Remove(hornOfFenrir);
         inputItems.Remove(chaos);
         jewelsOfLife.ForEach(item => inputItems.Remove(item));
@@ -140,13 +156,13 @@ public class FenrirUpgradeCraftingGold : BaseItemCraftingHandler
         if (randomWeaponsGold.Any())
         {
             items.Add(new CraftingRequiredItemLink(randomWeaponsGold, new TransientItemCraftingRequiredItem { MinimumAmount = 1, MaximumAmount = 1, Reference = 4 }));
-            successRateByItems = (byte)Math.Min(79, randomWeaponsGold.Sum(this._priceCalculator.CalculateSellingPrice) * 100 / 1_000_000);
+            successRateByItems = GoldSuccessRate;
         }
 
         if (randomArmorsGold.Any())
         {
             items.Add(new CraftingRequiredItemLink(randomArmorsGold, new TransientItemCraftingRequiredItem { MinimumAmount = 1, MaximumAmount = 1, Reference = 4 }));
-            successRateByItems = (byte)Math.Min(79, randomArmorsGold.Sum(this._priceCalculator.CalculateSellingPrice) * 100 / 1_000_000);
+            successRateByItems = GoldSuccessRate;
         }
 
         return null;
