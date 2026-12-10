@@ -303,8 +303,15 @@ public static class AttackableExtensions
             scale *= 0.3f;
         }
 
-        dmg -= (int)(dmg * defender.Attributes[Stats.ArmorDamageDecrease]);
-        scale *= 1 - defender.Attributes[Stats.ArmorDamageDecrease];
+        // The server may make the armor decrease less of a hit between players (PvpModifiers).
+        var armorDecrease = defender.Attributes[Stats.ArmorDamageDecrease];
+        if (pvp.ArmorDecreaseCut > 0)
+        {
+            armorDecrease = Math.Max(0, armorDecrease - pvp.ArmorDecreaseCut);
+        }
+
+        dmg -= (int)(dmg * armorDecrease);
+        scale *= 1 - armorDecrease;
 
         var attackerLevel = attacker is Player ? attacker.Attributes[Stats.TotalLevel] :
             attacker is AttackerSurrogate ? attackerPlayer!.Attributes![Stats.Level] : attacker.Attributes[Stats.Level];
