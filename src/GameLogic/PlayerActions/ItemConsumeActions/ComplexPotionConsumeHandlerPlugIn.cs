@@ -28,6 +28,11 @@ public abstract class ComplexPotionConsumeHandlerPlugIn : BaseConsumeHandlerPlug
     {
         if (await base.ConsumeItemAsync(player, item, targetItem, fruitUsage).ConfigureAwait(false))
         {
+            if (RecoverConsumeHandlerPlugIn.RecoverReplacement?.Invoke(player, item) == true)
+            {
+                return true;
+            }
+
             await this._healthPotionConsumeHandlerPlugIn.RecoverAsync(player, item).ConfigureAwait(false);
             await this._shieldPotionConsumeHandlerPlugIn.RecoverAsync(player, item).ConfigureAwait(false);
             return true;
