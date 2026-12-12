@@ -11,6 +11,12 @@ namespace MUnique.OpenMU.GameLogic.PlayerActions.ItemConsumeActions;
 /// </summary>
 public abstract class BaseConsumeHandlerPlugIn : IItemConsumeHandlerPlugIn
 {
+    /// <summary>
+    /// Gets or sets who may consume items while an NPC dialog is open (MuCow: the remote vault's buyers
+    /// with the vault open, so the MU Helper's potions keep working). <c>null</c>: only in the world, as OpenMU.
+    /// </summary>
+    public static Func<Player, bool>? AllowsInNpcDialog { get; set; }
+
     /// <inheritdoc />
     public abstract ItemIdentifier Key { get; }
 
@@ -48,8 +54,10 @@ public abstract class BaseConsumeHandlerPlugIn : IItemConsumeHandlerPlugIn
     /// <returns><c>True</c>, if preconditions are met.</returns>
     protected virtual bool CheckPreconditions(Player player, Item item)
     {
-        if (player.PlayerState.CurrentState != PlayerState.EnteredWorld
-            || item.Durability == 0)
+        var state = player.PlayerState.CurrentState;
+        var inWorld = state == PlayerState.EnteredWorld
+            || (state == PlayerState.NpcDialogOpened && AllowsInNpcDialog?.Invoke(player) == true);
+        if (!inWorld || item.Durability == 0)
         {
             return false;
         }
