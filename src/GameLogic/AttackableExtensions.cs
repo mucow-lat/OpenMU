@@ -795,6 +795,71 @@ public static class AttackableExtensions
     /// </summary>
     public static Func<IAttackable, bool>? CanBeMovedFilter { get; set; }
 
+    /// <summary>
+    /// Pushes the target one field, as the original's sword skills do (gObjBackSpring): in the
+    /// attacker's direction, away from them, two times of three, and towards them the third; never
+    /// onto a blocked field or into a safezone. mu-cow: OpenMU moved it to any random neighbour field.
+    /// </summary>
+    /// <param name="target">The target.</param>
+    /// <param name="attackerPosition">Where the attacker stood when the skill was used.</param>
+    /// <param name="attackerRotation">The attacker's facing, when both stand on the same field.</param>
+    public static async ValueTask MoveAwayFromAsync(this IAttackable target, Point attackerPosition, Direction attackerRotation)
+    {
+        if (CanBeMovedFilter is { } canBeMoved && !canBeMoved(target))
+        {
+            return;
+        }
+
+        if (target is not IMovable movable || target.CurrentMap is not { } map)
+        {
+            return;
+        }
+
+        var direction = attackerPosition.GetDirectionTo(target.Position);
+        if (direction == Direction.Undefined)
+        {
+            direction = attackerRotation;
+        }
+
+        if (direction == Direction.Undefined)
+        {
+            return;
+        }
+
+        var terrain = map.Terrain;
+        var x = target.Position.X;
+        var y = target.Position.Y;
+        var step = target.Position.CalculateTargetPoint(direction);
+        var dx = step.X - x;
+        var dy = step.Y - y;
+        if (Math.Abs(dx) > 1 || Math.Abs(dy) > 1)
+        {
+            // Wrapped around the map's edge.
+            return;
+        }
+
+        if (Rand.NextInt(0, 3) == 0)
+        {
+            // The original's third of the pushes: towards the attacker.
+            dx = -dx;
+            dy = -dy;
+        }
+
+        var nextX = x + dx;
+        var nextY = y + dy;
+        if (nextX is < byte.MinValue or > byte.MaxValue || nextY is < byte.MinValue or > byte.MaxValue)
+        {
+            return;
+        }
+
+        var next = new Point((byte)nextX, (byte)nextY);
+
+        if (terrain.AIgrid[next.X, next.Y] == 1 && !terrain.SafezoneMap[next.X, next.Y])
+        {
+            await movable.MoveAsync(next).ConfigureAwait(false);
+        }
+    }
+
     /// <summary>Moves the target randomly.</summary>
     /// <param name="target">The target.</param>
     public static async ValueTask MoveRandomlyAsync(this IAttackable target)

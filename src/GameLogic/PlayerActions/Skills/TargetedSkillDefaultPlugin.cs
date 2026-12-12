@@ -118,6 +118,8 @@ public class TargetedSkillDefaultPlugin : TargetedSkillPluginBase
             return;
         }
 
+        // mu-cow: where the attacker stood before moving to the target, the push goes from there.
+        var attackerOrigin = player.Position;
         if (skill.MovesToTarget)
         {
             await player.MoveAsync(target.Position).ConfigureAwait(false);
@@ -125,7 +127,7 @@ public class TargetedSkillDefaultPlugin : TargetedSkillPluginBase
 
         if (skill.MovesTarget)
         {
-            await target.MoveRandomlyAsync().ConfigureAwait(false);
+            await target.MoveAwayFromAsync(attackerOrigin, player.Rotation).ConfigureAwait(false);
         }
 
         (bool Success, Skill Skill, IAttackable Target) appliedSkill = (false, skill, target);
