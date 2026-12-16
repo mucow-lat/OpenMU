@@ -4,6 +4,7 @@
 
 namespace MUnique.OpenMU.GameServer.MessageHandler.PlayerShop;
 
+using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using Microsoft.Extensions.Logging;
 using MUnique.OpenMU.GameLogic;
@@ -18,6 +19,10 @@ using MUnique.OpenMU.PlugIns;
 /// <summary>
 /// Packet handler which sets prices in zen, items or account coins for an item in the player shop (3F 09).
 /// </summary>
+/// <remarks>
+/// A price with a second kind of items has four bytes more: its <c>PriceItemType</c> and its amount,
+/// both as unsigned 16-bit little endian.
+/// </remarks>
 [PlugIn]
 [Display(Name = nameof(PlugInResources.PlayerShopSetItemPriceExtendedPacketHandlerPlugIn_Name), Description = nameof(PlugInResources.PlayerShopSetItemPriceExtendedPacketHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("E7528764-B648-43D1-A8B4-FD167CD3EF6F")]
@@ -25,6 +30,8 @@ using MUnique.OpenMU.PlugIns;
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 internal class PlayerShopSetItemPriceExtendedPacketHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    private const int SecondItemSize = 4;
+
     private readonly SetItemPriceAction _setPriceAction = new();
 
     /// <inheritdoc/>
@@ -51,7 +58,16 @@ internal class PlayerShopSetItemPriceExtendedPacketHandlerPlugIn : ISubPacketHan
             message.PriceItemType,
             message.RequiredItemAmount);
 
-        if (PlayerShopPriceEncoding.Decode(message.MoneyPrice, message.PriceItemType, message.RequiredItemAmount, player.GameContext.Configuration) is not { } price)
+        ushort secondItemType = 0;
+        ushort secondAmount = 0;
+        if (packet.Length >= PlayerShopSetItemPriceExtended.Length + SecondItemSize)
+        {
+            var second = packet.Span[PlayerShopSetItemPriceExtended.Length..];
+            secondItemType = BinaryPrimitives.ReadUInt16LittleEndian(second);
+            secondAmount = BinaryPrimitives.ReadUInt16LittleEndian(second[2..]);
+        }
+
+        if (PlayerShopPriceEncoding.Decode(message.MoneyPrice, message.PriceItemType, message.RequiredItemAmount, player.GameContext.Configuration, secondItemType, secondAmount) is not { } price)
         {
             player.Logger.LogWarning("Player [{0}] sent a price with the unknown item type {1}.", player.SelectedCharacter?.Name, message.PriceItemType);
             await player.InvokeViewPlugInAsync<IItemPriceSetResponsePlugIn>(p => p.ItemPriceSetResponseAsync(message.ItemSlot, ItemPriceResult.Failed)).ConfigureAwait(false);

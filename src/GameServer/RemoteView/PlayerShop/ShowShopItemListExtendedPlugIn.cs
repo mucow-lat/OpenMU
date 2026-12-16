@@ -4,6 +4,7 @@
 
 namespace MUnique.OpenMU.GameServer.RemoteView.PlayerShop;
 
+using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using MUnique.OpenMU.DataModel.Entities;
 using MUnique.OpenMU.GameLogic;
@@ -24,6 +25,11 @@ using MUnique.OpenMU.PlugIns;
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
 public class ShowShopItemListExtendedPlugIn : IShowShopItemListPlugIn
 {
+    /// <summary>
+    /// The size of an entry about the second kind of items of a price: slot, <c>PriceItemType</c> and amount.
+    /// </summary>
+    private const int SecondItemSize = 5;
+
     private readonly RemotePlayer _player;
 
     /// <summary>
@@ -35,6 +41,8 @@ public class ShowShopItemListExtendedPlugIn : IShowShopItemListPlugIn
     /// <inheritdoc/>
     /// <remarks>
     /// Maybe cache the result, because a lot of players could request the same list. However, this isn't critical.
+    /// After the items follow the second kinds of items of combined prices, until the end of the packet,
+    /// <see cref="SecondItemSize"/> bytes each.
     /// </remarks>
     public async ValueTask ShowShopItemListAsync(Player requestedPlayer, bool isUpdate)
     {
@@ -48,10 +56,14 @@ public class ShowShopItemListExtendedPlugIn : IShowShopItemListPlugIn
         var playerId = requestedPlayer.GetId(this._player);
 
         // Items with prices in currencies which aren't enabled (anymore) can't be bought, so they're hidden.
-        var items = requestedPlayer.ShopStorage.Items.Where(item => item.GetStorePrice() is not { } price || ShopPrices.IsAllowed(this._player.GameContext, price)).ToList();
+        // Items without a price aren't offered, unless they're open to offers: these are sent with a price of 0.
+        var items = requestedPlayer.ShopStorage.Items
+            .Where(item => item.GetStorePrice() is { } price ? ShopPrices.IsAllowed(this._player.GameContext, price) : item.IsOpenToOffers())
+            .ToList();
         int Write()
         {
-            var size = PlayerShopItemListExtendedRef.GetRequiredSize(items.Count, PlayerShopItemExtendedRef.GetRequiredSize(itemSerializer.NeededSpace));
+            var size = PlayerShopItemListExtendedRef.GetRequiredSize(items.Count, PlayerShopItemExtendedRef.GetRequiredSize(itemSerializer.NeededSpace))
+                + (items.Count * SecondItemSize);
             var span = connection.Output.GetSpan(size)[..size];
             _ = new PlayerShopItemListExtendedRef(span)
             {
@@ -75,6 +87,17 @@ public class ShowShopItemListExtendedPlugIn : IShowShopItemListPlugIn
                 var itemSize = itemSerializer.SerializeItem(itemBlock.ItemData, item);
                 actualSize += PlayerShopItemExtendedRef.GetRequiredSize(itemSize);
                 i++;
+            }
+
+            foreach (var item in items)
+            {
+                if (item.GetStorePrice() is { } price && PlayerShopPriceEncoding.EncodeSecond(price) is { } second)
+                {
+                    span[actualSize] = item.ItemSlot;
+                    BinaryPrimitives.WriteUInt16LittleEndian(span[(actualSize + 1)..], second.PriceItemType);
+                    BinaryPrimitives.WriteUInt16LittleEndian(span[(actualSize + 3)..], second.RequiredItemAmount);
+                    actualSize += SecondItemSize;
+                }
             }
 
             span.Slice(0, actualSize).SetPacketSize();

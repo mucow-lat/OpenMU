@@ -78,7 +78,7 @@ public sealed class ItemShopCurrencyExchange : IShopCurrencyExchange
                 // Shouldn't happen, because the slot was free. Undo everything.
                 item.ItemSlot = buyerSlot;
                 await buyerInventory.AddItemAsync(buyerSlot, item).ConfigureAwait(false);
-                await this.UndoAsync(purchase, buyerInventory, sellerInventory).ConfigureAwait(false);
+                await this.UndoAsync(purchase).ConfigureAwait(false);
                 purchase.TradeContext.Detach(item);
                 purchase.Buyer.Logger.LogError("Couldn't move {item} to the free slot {slot} of the inventory of {seller}.", item, sellerSlots[i], purchase.Seller);
                 return ShopPaymentResult.Failed;
@@ -88,6 +88,20 @@ public sealed class ItemShopCurrencyExchange : IShopCurrencyExchange
         }
 
         return ShopPaymentResult.Success;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask UndoAsync(ShopPurchase purchase)
+    {
+        foreach (var (item, buyerSlot) in purchase.PaymentItems)
+        {
+            await purchase.Seller.Inventory!.RemoveItemAsync(item).ConfigureAwait(false);
+            item.ItemSlot = buyerSlot;
+            await purchase.Buyer.Inventory!.AddItemAsync(buyerSlot, item).ConfigureAwait(false);
+            purchase.TradeContext.Detach(item);
+        }
+
+        purchase.PaymentItems.Clear();
     }
 
     /// <inheritdoc />
@@ -213,17 +227,4 @@ public sealed class ItemShopCurrencyExchange : IShopCurrencyExchange
     /// </returns>
     internal static int GetBundlePieces(Item bundle) =>
         bundle.Level == 0 && bundle.Durability > 1 ? (int)bundle.Durability : (bundle.Level + 1) * PiecesPerBundleLevel;
-
-    private async ValueTask UndoAsync(ShopPurchase purchase, IStorage buyerInventory, IStorage sellerInventory)
-    {
-        foreach (var (item, buyerSlot) in purchase.PaymentItems)
-        {
-            await sellerInventory.RemoveItemAsync(item).ConfigureAwait(false);
-            item.ItemSlot = buyerSlot;
-            await buyerInventory.AddItemAsync(buyerSlot, item).ConfigureAwait(false);
-            purchase.TradeContext.Detach(item);
-        }
-
-        purchase.PaymentItems.Clear();
-    }
 }

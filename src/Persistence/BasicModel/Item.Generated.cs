@@ -103,6 +103,24 @@ public partial class Item : MUnique.OpenMU.DataModel.Entities.Item, IIdentifiabl
         set => base.StorePriceItemDefinition = value;
     }
 
+    /// <summary>
+    /// Gets the raw object of <see cref="StorePriceSecondItemDefinition" />.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonPropertyName("storePriceSecondItemDefinition")]
+    public ItemDefinition RawStorePriceSecondItemDefinition
+    {
+        get => base.StorePriceSecondItemDefinition as ItemDefinition;
+        set => base.StorePriceSecondItemDefinition = value;
+    }
+
+    /// <inheritdoc/>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public override MUnique.OpenMU.DataModel.Configuration.Items.ItemDefinition StorePriceSecondItemDefinition
+    {
+        get => base.StorePriceSecondItemDefinition;
+        set => base.StorePriceSecondItemDefinition = value;
+    }
+
     /// <inheritdoc />
     public override MUnique.OpenMU.DataModel.Entities.Item Clone(MUnique.OpenMU.DataModel.Configuration.GameConfiguration gameConfiguration)
     {

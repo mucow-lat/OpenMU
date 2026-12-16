@@ -4,6 +4,7 @@
 
 namespace MUnique.OpenMU.Tests;
 
+using System.Threading;
 using Moq;
 using MUnique.OpenMU.DataModel;
 using MUnique.OpenMU.DataModel.Configuration;
@@ -15,6 +16,8 @@ using MUnique.OpenMU.GameLogic.PlayerActions.PlayerStore;
 using MUnique.OpenMU.GameLogic.PlayerShopCurrencies;
 using MUnique.OpenMU.GameLogic.Views.Inventory;
 using MUnique.OpenMU.GameLogic.Views.PlayerShop;
+using MUnique.OpenMU.Persistence;
+using MUnique.OpenMU.Persistence.InMemory;
 using MUnique.OpenMU.PlugIns;
 
 /// <summary>
@@ -24,6 +27,8 @@ using MUnique.OpenMU.PlugIns;
 public class PlayerShopCurrenciesTest
 {
     private const byte StoreSlot = 204;
+
+    private const byte LastStoreSlot = 243;
 
     private readonly ItemDefinition _jewelOfBless = new Persistence.BasicModel.ItemDefinition { Number = 13, Group = 14, Width = 1, Height = 1, Durability = 1 };
     private readonly ItemDefinition _jewelOfBlessBundle = new Persistence.BasicModel.ItemDefinition { Number = 30, Group = 12, Width = 1, Height = 1, Durability = 1 };
@@ -117,6 +122,28 @@ public class PlayerShopCurrenciesTest
     }
 
     /// <summary>
+    /// Tests that the client of the buyer removes the paid jewel before it gets the bought item, when the
+    /// item takes the slot of the jewel. Otherwise it would remove the bought item.
+    /// </summary>
+    [Test]
+    public async ValueTask BoughtItemInSlotOfPaymentIsShownAfterPaymentIsRemovedAsync()
+    {
+        const byte slot = 12;
+        var (seller, buyer) = await this.CreatePlayersAsync().ConfigureAwait(false);
+        var soldItem = await this.AddStoreItemAsync(seller, new ShopPrice(1, this._jewelOfBless)).ConfigureAwait(false);
+        seller.ShopStorage!.StoreOpen = true;
+        await this.AddInventoryItemAsync(buyer, slot, this._jewelOfBless).ConfigureAwait(false);
+        var calls = new List<string>();
+        Mock.Get(buyer.ViewPlugIns.GetPlugIn<IItemRemovedPlugIn>()!).Setup(v => v.RemoveItemAsync(slot)).Callback(() => calls.Add("removed")).Returns(ValueTask.CompletedTask);
+        Mock.Get(buyer.ViewPlugIns.GetPlugIn<IPlayerShopBuyRequestResultPlugIn>()!).Setup(v => v.ShowResultAsync(seller, ItemBuyResult.Success, soldItem)).Callback(() => calls.Add("bought")).Returns(ValueTask.CompletedTask);
+
+        await new BuyRequestAction().BuyItemAsync(buyer, seller, StoreSlot).ConfigureAwait(false);
+
+        Assert.That(soldItem.ItemSlot, Is.EqualTo(slot));
+        Assert.That(calls, Is.EqualTo(new[] { "removed", "bought" }));
+    }
+
+    /// <summary>
     /// Tests that an item is bought with jewels: a bundle and single jewels which match the price exactly
     /// are moved from the buyer to the seller.
     /// </summary>
@@ -145,6 +172,121 @@ public class PlayerShopCurrenciesTest
         Assert.That(buyer.Inventory.Items, Does.Contain(otherJewel));
         Assert.That(soldItem.StorePrice, Is.Null);
         Assert.That(soldItem.StorePriceItemDefinition, Is.Null);
+    }
+
+    /// <summary>
+    /// Tests that a price in zen and two kinds of jewels is paid with all of them.
+    /// </summary>
+    [Test]
+    public async ValueTask CombinedPriceIsPaidCompletelyAsync()
+    {
+        var (seller, buyer) = await this.CreatePlayersAsync().ConfigureAwait(false);
+        var soldItem = await this.AddStoreItemAsync(seller).ConfigureAwait(false);
+        await new SetItemPriceAction().SetPriceAsync(seller, StoreSlot, this.CreateCombinedPrice()).ConfigureAwait(false);
+        Assert.That(soldItem.GetStorePrice(), Is.EqualTo(this.CreateCombinedPrice()));
+        seller.ShopStorage!.StoreOpen = true;
+        seller.Money = 10;
+        buyer.Money = 1500;
+        var jewels = await this.AddCombinedPaymentAsync(buyer).ConfigureAwait(false);
+
+        var result = await new BuyRequestAction().BuyItemAsync(buyer, seller, StoreSlot).ConfigureAwait(false);
+
+        Assert.That(result, Is.EqualTo(ShopPaymentResult.Success));
+        Assert.That(buyer.Inventory!.Items, Does.Contain(soldItem));
+        Assert.That(seller.Inventory!.Items, Is.SupersetOf(jewels));
+        Assert.That(buyer.Inventory.Items, Is.EquivalentTo(new[] { soldItem }));
+        Assert.That((buyer.Money, seller.Money), Is.EqualTo((500, 1010)));
+        Assert.That(soldItem.StorePriceMoney, Is.Null);
+        Assert.That(soldItem.StorePriceSecondItemDefinition, Is.Null);
+        Assert.That(soldItem.StorePriceSecondAmount, Is.Null);
+    }
+
+    /// <summary>
+    /// Tests that nothing changes hands when one part of a combined price can't be paid, or doesn't fit into the inventory of the seller.
+    /// </summary>
+    /// <param name="missing">What is missing.</param>
+    /// <param name="expectedResult">The expected result.</param>
+    [TestCase("zen", ShopPaymentResult.LackOfCurrency)]
+    [TestCase("second", ShopPaymentResult.LackOfCurrency)]
+    [TestCase("exactSecond", ShopPaymentResult.ExactAmountNotPayable)]
+    [TestCase("sellerSlot", ShopPaymentResult.SellerInventoryFull)]
+    [TestCase("sellerMoney", ShopPaymentResult.SellerOverflow)]
+    public async ValueTask CombinedPriceIsNotPaidPartiallyAsync(string missing, ShopPaymentResult expectedResult)
+    {
+        var (seller, buyer) = await this.CreatePlayersAsync().ConfigureAwait(false);
+        var price = this.CreateCombinedPrice();
+        if (missing == "exactSecond")
+        {
+            // Soul first, then 3 pieces of bless, for which the buyer has only a bundle.
+            price = new ShopPrice(1, this._jewelOfSoul, Money: 1000, SecondItem: this._jewelOfBless, SecondAmount: 3);
+        }
+
+        var soldItem = await this.AddStoreItemAsync(seller, price).ConfigureAwait(false);
+        seller.ShopStorage!.StoreOpen = true;
+        var sellerMoney = seller.Money = missing == "sellerMoney" ? seller.GameContext.Configuration.MaximumInventoryMoney : 10;
+        var buyerMoney = buyer.Money = missing == "zen" ? 999 : 1500;
+        if (missing == "exactSecond")
+        {
+            await this.AddInventoryItemAsync(buyer, 12, this._jewelOfSoul).ConfigureAwait(false);
+            await this.AddInventoryItemAsync(buyer, 13, this._jewelOfBlessBundle).ConfigureAwait(false);
+        }
+        else
+        {
+            await this.AddCombinedPaymentAsync(buyer, missing != "second").ConfigureAwait(false);
+        }
+
+        if (missing == "sellerSlot")
+        {
+            // Room for the two bless, but not for the soul.
+            foreach (var slot in seller.Inventory!.FreeSlots.Skip(2).ToList())
+            {
+                await this.AddInventoryItemAsync(seller, slot, this._jewelOfBless).ConfigureAwait(false);
+            }
+        }
+
+        var buyerItems = buyer.Inventory!.Items.Select(i => (i, i.ItemSlot)).ToList();
+        var sellerItems = seller.Inventory!.Items.ToList();
+
+        var result = await new BuyRequestAction().BuyItemAsync(buyer, seller, StoreSlot).ConfigureAwait(false);
+
+        Assert.That(result, Is.EqualTo(expectedResult));
+        Assert.That(buyer.Inventory.Items.Select(i => (i, i.ItemSlot)), Is.EquivalentTo(buyerItems));
+        Assert.That(seller.Inventory.Items, Is.EquivalentTo(sellerItems));
+        Assert.That((buyer.Money, seller.Money), Is.EqualTo((buyerMoney, sellerMoney)));
+        Assert.That(seller.ShopStorage.GetItem(StoreSlot), Is.SameAs(soldItem));
+        Assert.That(soldItem.GetStorePrice(), Is.EqualTo(price));
+    }
+
+    /// <summary>
+    /// Tests that the parts of a combined price have to fit together.
+    /// </summary>
+    /// <param name="priceCase">The case of the price.</param>
+    [TestCase("sameItem")]
+    [TestCase("coinWithZen")]
+    [TestCase("zenWithJewel")]
+    [TestCase("negativeZen")]
+    [TestCase("secondWithoutAmount")]
+    [TestCase("secondNotConfigured")]
+    [TestCase("secondTooHigh")]
+    public async ValueTask CombinedPriceIsRejectedAsync(string priceCase)
+    {
+        var (seller, _) = await this.CreatePlayersAsync().ConfigureAwait(false);
+        var item = await this.AddStoreItemAsync(seller).ConfigureAwait(false);
+        var price = priceCase switch
+        {
+            "sameItem" => new ShopPrice(1, this._jewelOfBless, SecondItem: this._jewelOfBless, SecondAmount: 2),
+            "coinWithZen" => new ShopPrice(1, CoinType: CashShopCoinType.GoblinPoints, Money: 5),
+            "zenWithJewel" => new ShopPrice(1, SecondItem: this._jewelOfBless, SecondAmount: 2),
+            "negativeZen" => new ShopPrice(1, this._jewelOfBless, Money: -1),
+            "secondWithoutAmount" => new ShopPrice(1, this._jewelOfBless, SecondItem: this._jewelOfSoul),
+            "secondNotConfigured" => new ShopPrice(1, this._jewelOfBless, SecondItem: this._soldItemDefinition, SecondAmount: 2),
+            _ => new ShopPrice(1, this._jewelOfBless, SecondItem: this._jewelOfSoul, SecondAmount: PlayerShopCurrenciesConfiguration.DefaultMaximumItemAmount + 1),
+        };
+
+        await new SetItemPriceAction().SetPriceAsync(seller, StoreSlot, price).ConfigureAwait(false);
+
+        Assert.That(item.GetStorePrice(), Is.Null);
+        Mock.Get(seller.ViewPlugIns.GetPlugIn<IItemPriceSetResponsePlugIn>()!).Verify(v => v.ItemPriceSetResponseAsync(StoreSlot, ItemPriceResult.Failed), Times.Once);
     }
 
     /// <summary>
@@ -257,6 +399,46 @@ public class PlayerShopCurrenciesTest
     }
 
     /// <summary>
+    /// Tests that an item which is open to offers has no price and can't be bought.
+    /// </summary>
+    [Test]
+    public async ValueTask ItemOpenToOffersIsNotSoldAsync()
+    {
+        var (seller, buyer) = await this.CreatePlayersAsync().ConfigureAwait(false);
+        var item = await this.AddStoreItemAsync(seller, new ShopPrice(1, this._jewelOfBless)).ConfigureAwait(false);
+        item.SetOpenToOffers();
+        seller.ShopStorage!.StoreOpen = true;
+
+        await new BuyRequestAction().BuyItemAsync(buyer, seller, StoreSlot).ConfigureAwait(false);
+
+        Mock.Get(buyer.ViewPlugIns.GetPlugIn<IPlayerShopBuyRequestResultPlugIn>()!).Verify(v => v.ShowResultAsync(seller, ItemBuyResult.NameMismatchOrPriceMissing, null), Times.Once);
+        Assert.That(seller.ShopStorage.Items, Does.Contain(item));
+        Assert.That(item.GetStorePrice(), Is.Null);
+        Assert.That(item.StorePriceItemDefinition, Is.Null);
+        Assert.That(item.IsOfferedInStore(), Is.True);
+    }
+
+    /// <summary>
+    /// Tests that the store closes with the sale of the last offered item, even when an item without price is left in it.
+    /// </summary>
+    [Test]
+    public async ValueTask StoreClosesWithoutOfferedItemsAsync()
+    {
+        var (seller, buyer) = await this.CreatePlayersAsync().ConfigureAwait(false);
+        await this.AddStoreItemAsync(seller, new ShopPrice(1000)).ConfigureAwait(false);
+        var unpriced = new Persistence.BasicModel.Item { Definition = this._soldItemDefinition, ItemSlot = LastStoreSlot, Durability = 20 };
+        await seller.ShopStorage!.AddItemAsync(LastStoreSlot, unpriced).ConfigureAwait(false);
+        seller.ShopStorage.StoreOpen = true;
+        buyer.Money = 1000;
+
+        await new BuyRequestAction().BuyItemAsync(buyer, seller, StoreSlot).ConfigureAwait(false);
+
+        Assert.That(buyer.Money, Is.Zero);
+        Assert.That(seller.ShopStorage.Items, Is.EquivalentTo(new[] { unpriced }));
+        Assert.That(seller.ShopStorage.StoreOpen, Is.False);
+    }
+
+    /// <summary>
     /// Tests that a bundle with a higher level than the jewel mix creates doesn't count as payment,
     /// because it couldn't be unstacked into its pieces.
     /// </summary>
@@ -361,14 +543,15 @@ public class PlayerShopCurrenciesTest
         Assert.That(ShopPrices.IsAllowed(seller.GameContext, new ShopPrice(1, this._jewelOfSoul)), Is.True);
     }
 
-    private async ValueTask<(Player Seller, Player Buyer)> CreatePlayersAsync(PlayerShopCurrenciesConfiguration? configuration = null, bool isFeatureActive = true)
+    private async ValueTask<(Player Seller, Player Buyer)> CreatePlayersAsync(PlayerShopCurrenciesConfiguration? configuration = null, bool isFeatureActive = true, IPersistenceContextProvider? persistenceContextProvider = null)
     {
         // All plugins are discovered and activated by the test helper, so the feature plugin is deactivated first,
         // and then activated with the configuration of the test.
         var gameContext = GameContextTestHelper.CreateGameContext(
         [
             new PlugInConfiguration { TypeId = typeof(PlayerShopCurrenciesFeaturePlugIn).GUID, IsActive = false },
-        ]);
+        ],
+        persistenceContextProvider: persistenceContextProvider);
         if (isFeatureActive)
         {
             gameContext.FeaturePlugIns.AddPlugIn(new PlayerShopCurrenciesFeaturePlugIn { Configuration = configuration ?? this.CreateConfiguration() }, true);
@@ -390,6 +573,75 @@ public class PlayerShopCurrenciesTest
         configuration.PriceItems.Add(this._jewelOfBless);
         configuration.PriceItems.Add(this._jewelOfSoul);
         return configuration;
+    }
+
+    /// <summary>
+    /// Tests that the item and the payment are given back, when the purchase can't be saved.
+    /// </summary>
+    /// <param name="withJewels">If set to <c>true</c>, the price is in jewels; otherwise, in zen.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async ValueTask PurchaseIsUndoneWhenSavingFailsAsync(bool withJewels)
+    {
+        var tradeContext = new Mock<IContext>();
+        tradeContext.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("no database"));
+        var inMemory = new InMemoryPersistenceContextProvider();
+        var contextProvider = new Mock<IPersistenceContextProvider>();
+        contextProvider.Setup(p => p.CreateNewContext()).Returns(inMemory.CreateNewContext);
+        contextProvider.Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>())).Returns<GameConfiguration>(inMemory.CreateNewPlayerContext);
+        contextProvider.Setup(p => p.CreateNewTradeContext()).Returns(tradeContext.Object);
+        var (seller, buyer) = await this.CreatePlayersAsync(persistenceContextProvider: contextProvider.Object).ConfigureAwait(false);
+        var price = withJewels ? new ShopPrice(1, this._jewelOfBless) : new ShopPrice(100);
+        var soldItem = await this.AddStoreItemAsync(seller, price).ConfigureAwait(false);
+        seller.ShopStorage!.StoreOpen = true;
+        var jewel = await this.AddInventoryItemAsync(buyer, 12, this._jewelOfBless).ConfigureAwait(false);
+        buyer.TryAddMoney(150);
+        var (buyerMoney, sellerMoney) = (buyer.Money, seller.Money);
+
+        var result = await new BuyRequestAction().BuyItemAsync(buyer, seller, StoreSlot).ConfigureAwait(false);
+
+        Assert.That(result, Is.EqualTo(ShopPaymentResult.Failed));
+        Assert.That(seller.ShopStorage.GetItem(StoreSlot), Is.SameAs(soldItem));
+        Assert.That(soldItem.GetStorePrice(), Is.EqualTo(price));
+        Assert.That(buyer.Inventory!.Items, Is.EquivalentTo(new[] { jewel }));
+        Assert.That(buyer.Inventory.GetItem(12), Is.SameAs(jewel));
+        Assert.That(seller.Inventory!.Items, Is.Empty);
+        Assert.That((buyer.Money, seller.Money), Is.EqualTo((buyerMoney, sellerMoney)));
+        Mock.Get(buyer.ViewPlugIns.GetPlugIn<IPlayerShopBuyRequestResultPlugIn>()!).Verify(v => v.ShowResultAsync(seller, ItemBuyResult.Success, It.IsAny<Item>()), Times.Never);
+    }
+
+    /// <summary>
+    /// Tests that nothing is sold, when the slot contains another item than the buyer was shown.
+    /// </summary>
+    [Test]
+    public async ValueTask OtherItemThanExpectedIsNotSoldAsync()
+    {
+        var (seller, buyer) = await this.CreatePlayersAsync().ConfigureAwait(false);
+        var storeItem = await this.AddStoreItemAsync(seller, new ShopPrice(100)).ConfigureAwait(false);
+        seller.ShopStorage!.StoreOpen = true;
+        buyer.TryAddMoney(150);
+
+        await new BuyRequestAction().BuyItemAsync(buyer, seller, StoreSlot, new Persistence.BasicModel.Item()).ConfigureAwait(false);
+
+        Assert.That(seller.ShopStorage.Items, Does.Contain(storeItem));
+        Assert.That(buyer.Inventory!.Items, Is.Empty);
+    }
+
+    private ShopPrice CreateCombinedPrice() => new(2, this._jewelOfBless, Money: 1000, SecondItem: this._jewelOfSoul, SecondAmount: 1);
+
+    private async ValueTask<IReadOnlyList<Item>> AddCombinedPaymentAsync(Player buyer, bool withSecond = true)
+    {
+        var result = new List<Item>
+        {
+            await this.AddInventoryItemAsync(buyer, 12, this._jewelOfBless).ConfigureAwait(false),
+            await this.AddInventoryItemAsync(buyer, 13, this._jewelOfBless).ConfigureAwait(false),
+        };
+        if (withSecond)
+        {
+            result.Add(await this.AddInventoryItemAsync(buyer, 14, this._jewelOfSoul).ConfigureAwait(false));
+        }
+
+        return result;
     }
 
     private async ValueTask<Item> AddStoreItemAsync(Player seller, ShopPrice? price = null)

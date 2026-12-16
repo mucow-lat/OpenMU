@@ -94,6 +94,32 @@ internal partial class Item : MUnique.OpenMU.DataModel.Entities.Item, IIdentifia
         }
     }
 
+    /// <summary>
+    /// Gets or sets the identifier of <see cref="StorePriceSecondItemDefinition"/>.
+    /// </summary>
+    public Guid? StorePriceSecondItemDefinitionId { get; set; }
+
+    /// <summary>
+    /// Gets the raw object of <see cref="StorePriceSecondItemDefinition" />.
+    /// </summary>
+    [ForeignKey(nameof(StorePriceSecondItemDefinitionId))]
+    public ItemDefinition RawStorePriceSecondItemDefinition
+    {
+        get => base.StorePriceSecondItemDefinition as ItemDefinition;
+        set => base.StorePriceSecondItemDefinition = value;
+    }
+
+    /// <inheritdoc/>
+    [NotMapped]
+    public override MUnique.OpenMU.DataModel.Configuration.Items.ItemDefinition StorePriceSecondItemDefinition
+    {
+        get => base.StorePriceSecondItemDefinition;set
+        {
+            base.StorePriceSecondItemDefinition = value;
+            this.StorePriceSecondItemDefinitionId = this.RawStorePriceSecondItemDefinition?.Id;
+        }
+    }
+
     /// <inheritdoc />
     public override MUnique.OpenMU.DataModel.Entities.Item Clone(MUnique.OpenMU.DataModel.Configuration.GameConfiguration gameConfiguration)
     {

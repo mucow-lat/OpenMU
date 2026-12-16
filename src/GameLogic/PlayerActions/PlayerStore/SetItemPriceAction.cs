@@ -78,6 +78,12 @@ public class SetItemPriceAction
             return ItemPriceResult.Success;
         }
 
+        if (!price.IsWellFormed)
+        {
+            player.Logger.LogWarning("Player {player} tried to set a price whose parts don't fit together: {price}.", player, price);
+            return ItemPriceResult.Failed;
+        }
+
         if (price.Kind != ShopPriceKind.Zen)
         {
             if (!ShopPrices.IsAllowed(player.GameContext, price))
@@ -87,11 +93,14 @@ public class SetItemPriceAction
                 return ItemPriceResult.Failed;
             }
 
-            var maximumAmount = ShopPrices.GetMaximumAmount(player.GameContext, price.Kind);
-            if (price.Amount > maximumAmount)
+            foreach (var part in price.Parts)
             {
-                await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.PlayerShopPriceTooHigh), maximumAmount, player.GetCurrencyName(price)).ConfigureAwait(false);
-                return ItemPriceResult.Failed;
+                var maximumAmount = ShopPrices.GetMaximumAmount(player.GameContext, part.Kind);
+                if (part.Amount > maximumAmount)
+                {
+                    await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.PlayerShopPriceTooHigh), maximumAmount, player.GetCurrencyName(part)).ConfigureAwait(false);
+                    return ItemPriceResult.Failed;
+                }
             }
         }
 

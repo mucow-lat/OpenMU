@@ -62,10 +62,22 @@ internal static class PlayerShopPriceEncoding
     {
         return price.Kind switch
         {
-            ShopPriceKind.Item => (0, GetPriceItemType(price.PriceItem!), (ushort)Math.Clamp(price.Amount, 0, ushort.MaxValue)),
+            ShopPriceKind.Item => ((uint)Math.Max(price.Money, 0), GetPriceItemType(price.PriceItem!), (ushort)Math.Clamp(price.Amount, 0, ushort.MaxValue)),
             ShopPriceKind.AccountCoin => ((uint)Math.Max(price.Amount, 0), GetPriceItemType(price.CoinType!.Value), 0),
             _ => ((uint)Math.Max(price.Amount, 0), 0, 0),
         };
+    }
+
+    /// <summary>
+    /// Encodes the second kind of items of a combined price.
+    /// </summary>
+    /// <param name="price">The price.</param>
+    /// <returns>The values of the fields; <c>null</c>, if the price has no second kind of items.</returns>
+    public static (ushort PriceItemType, ushort RequiredItemAmount)? EncodeSecond(ShopPrice price)
+    {
+        return price.SecondItem is { } secondItem
+            ? (GetPriceItemType(secondItem), (ushort)Math.Clamp(price.SecondAmount, 0, ushort.MaxValue))
+            : null;
     }
 
     /// <summary>
@@ -75,22 +87,31 @@ internal static class PlayerShopPriceEncoding
     /// <param name="priceItemType">The value of <c>PriceItemType</c>.</param>
     /// <param name="requiredItemAmount">The value of <c>RequiredItemAmount</c>.</param>
     /// <param name="gameConfiguration">The game configuration, which defines the items.</param>
-    /// <returns>The price; <c>null</c>, if the price item is unknown.</returns>
+    /// <param name="secondItemType">The <c>PriceItemType</c> of the second kind of items.</param>
+    /// <param name="secondAmount">The amount of the second kind of items; 0, if there is none.</param>
+    /// <returns>The price; <c>null</c>, if a price item is unknown, or a second one comes without a first one.</returns>
     /// <remarks>
     /// An amount which doesn't fit into an <see cref="int"/> is decoded as negative, so that it's rejected.
     /// </remarks>
-    public static ShopPrice? Decode(uint moneyPrice, ushort priceItemType, ushort requiredItemAmount, GameConfiguration gameConfiguration)
+    public static ShopPrice? Decode(uint moneyPrice, ushort priceItemType, ushort requiredItemAmount, GameConfiguration gameConfiguration, ushort secondItemType = 0, ushort secondAmount = 0)
     {
+        ItemDefinition? FindItem(ushort type) =>
+            gameConfiguration.Items.FirstOrDefault(item => item.Group == type >> ItemGroupShift && item.Number == (type & ItemNumberMask));
+
+        var amount = moneyPrice > int.MaxValue ? -1 : (int)moneyPrice;
         if (requiredItemAmount > 0)
         {
-            var group = priceItemType >> ItemGroupShift;
-            var number = priceItemType & ItemNumberMask;
-            return gameConfiguration.Items.FirstOrDefault(item => item.Group == group && item.Number == number) is { } definition
-                ? new ShopPrice(requiredItemAmount, definition)
+            var secondItem = secondAmount > 0 ? FindItem(secondItemType) : null;
+            return FindItem(priceItemType) is { } definition && (secondAmount == 0 || secondItem is not null)
+                ? new ShopPrice(requiredItemAmount, definition, Money: amount, SecondItem: secondItem, SecondAmount: secondAmount)
                 : null;
         }
 
-        var amount = moneyPrice > int.MaxValue ? -1 : (int)moneyPrice;
+        if (secondAmount > 0)
+        {
+            return null;
+        }
+
         var coinType = (CashShopCoinType)(priceItemType - FirstAccountCoinPriceItemType);
         return priceItemType >= FirstAccountCoinPriceItemType && Enum.IsDefined(coinType)
             ? new ShopPrice(amount, CoinType: coinType)

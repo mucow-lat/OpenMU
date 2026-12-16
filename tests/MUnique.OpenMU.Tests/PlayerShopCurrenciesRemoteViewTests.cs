@@ -23,6 +23,7 @@ using MUnique.OpenMU.Network.PlugIns;
 public class PlayerShopCurrenciesRemoteViewTests
 {
     private static readonly ItemDefinition JewelOfBless = new Persistence.BasicModel.ItemDefinition { Number = 13, Group = 14, Width = 1, Height = 1, Durability = 1 };
+    private static readonly ItemDefinition JewelOfSoul = new Persistence.BasicModel.ItemDefinition { Number = 14, Group = 14, Width = 1, Height = 1, Durability = 1 };
 
     /// <summary>
     /// Tests that the allowed price items and account coins are sent with their price item types.
@@ -75,6 +76,57 @@ public class PlayerShopCurrenciesRemoteViewTests
     }
 
     /// <summary>
+    /// Tests that a price with zen and two kinds of items is decoded like it's encoded, and that a second
+    /// kind of items without a first one is not decoded.
+    /// </summary>
+    [Test]
+    public void CombinedPriceEncodingRoundTrip()
+    {
+        var configuration = new Persistence.BasicModel.GameConfiguration();
+        configuration.Items.Add(JewelOfBless);
+        configuration.Items.Add(JewelOfSoul);
+        var price = new ShopPrice(12, JewelOfBless, Money: 1000, SecondItem: JewelOfSoul, SecondAmount: 5);
+
+        var first = PlayerShopPriceEncoding.Encode(price);
+        var second = PlayerShopPriceEncoding.EncodeSecond(price)!.Value;
+
+        Assert.That(
+            PlayerShopPriceEncoding.Decode(first.MoneyPrice, first.PriceItemType, first.RequiredItemAmount, configuration, second.PriceItemType, second.RequiredItemAmount),
+            Is.EqualTo(price));
+        Assert.That(PlayerShopPriceEncoding.EncodeSecond(new ShopPrice(12, JewelOfBless, Money: 1000)), Is.Null);
+        Assert.That(PlayerShopPriceEncoding.Decode(1000, 0, 0, configuration, second.PriceItemType, 5), Is.Null);
+        Assert.That(PlayerShopPriceEncoding.Decode(0, first.PriceItemType, 1, configuration, 0xE00F, 5), Is.Null, "the jewel of chaos is not defined");
+    }
+
+    /// <summary>
+    /// Tests that the second kinds of items of the prices follow the items of the list.
+    /// </summary>
+    [Test]
+    public async Task ItemListWithCombinedPriceAsync()
+    {
+        var (viewer, output) = CastleSiegeRemoteViewTestHelper.CreatePlayer();
+        viewer.GameContext.PlugInManager.RegisterPlugIn<IViewPlugIn, ItemSerializer>();
+        viewer.ClientVersion = new ClientVersion(106, 3, ClientLanguage.English);
+        var configuration = new PlayerShopCurrenciesConfiguration();
+        configuration.PriceItems.Add(JewelOfBless);
+        configuration.PriceItems.Add(JewelOfSoul);
+        viewer.GameContext.FeaturePlugIns.AddPlugIn(new PlayerShopCurrenciesFeaturePlugIn { Configuration = configuration }, true);
+        var seller = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        seller.SelectedCharacter!.Name = "Seller";
+        seller.SelectedCharacter.StoreName = "Store";
+        var definition = new ItemDefinition { Number = 1, Group = 0, Width = 1, Height = 1, Durability = 20 };
+        await AddItemAsync(seller, 204, definition, new ShopPrice(12, JewelOfBless, Money: 1000, SecondItem: JewelOfSoul, SecondAmount: 5)).ConfigureAwait(false);
+
+        await new ShowShopItemListExtendedPlugIn(viewer).ShowShopItemListAsync(seller, false).ConfigureAwait(false);
+
+        var data = output.ToArray();
+        var item = new PlayerShopItemExtended(data.AsMemory(PlayerShopItemListExtended.GetRequiredSize(0, 0)));
+        Assert.That((item.MoneyPrice, item.PriceItemType, item.RequiredItemAmount), Is.EqualTo((1000u, (ushort)0xE00D, (ushort)12)));
+        Assert.That(data[^5..], Is.EqualTo(new byte[] { 204, 0x0E, 0xE0, 5, 0 }));
+        Assert.That((data[1] << 8) | data[2], Is.EqualTo(data.Length));
+    }
+
+    /// <summary>
     /// Tests that the prices in jewels, account coins and zen are written into the fields of the extended item list,
     /// and that items with prices in disabled currencies are hidden.
     /// </summary>
@@ -95,23 +147,27 @@ public class PlayerShopCurrenciesRemoteViewTests
         await AddItemAsync(seller, 205, definition, new ShopPrice(500, CoinType: CashShopCoinType.GoblinPoints)).ConfigureAwait(false);
         await AddItemAsync(seller, 206, definition, new ShopPrice(1000)).ConfigureAwait(false);
         await AddItemAsync(seller, 207, definition, new ShopPrice(7, CoinType: CashShopCoinType.WCoinC)).ConfigureAwait(false);
+        await AddItemAsync(seller, 208, definition, null).ConfigureAwait(false);
+        await AddItemAsync(seller, 251, definition, null).ConfigureAwait(false);
+        seller.ShopStorage!.GetItem(251)!.SetOpenToOffers();
         var view = new ShowShopItemListExtendedPlugIn(viewer);
 
         await view.ShowShopItemListAsync(seller, false).ConfigureAwait(false);
 
         var data = output.ToArray();
         var list = new PlayerShopItemListExtended(data);
-        Assert.That(list.ItemCount, Is.EqualTo(3), "the item with the price in WCoin (C) is hidden, because it's not allowed");
-        var itemSize = (data.Length - PlayerShopItemListExtended.GetRequiredSize(0, 0)) / 3;
-        var items = Enumerable.Range(0, 3)
+        Assert.That(list.ItemCount, Is.EqualTo(4), "the item with the price in WCoin (C) is hidden, because it's not allowed, and the one without price, because it's not offered");
+        var itemSize = (data.Length - PlayerShopItemListExtended.GetRequiredSize(0, 0)) / 4;
+        var items = Enumerable.Range(0, 4)
             .Select(i => new PlayerShopItemExtended(data.AsMemory(PlayerShopItemListExtended.GetRequiredSize(0, 0) + (i * itemSize), itemSize)))
             .ToDictionary(i => i.ItemSlot);
         Assert.That((items[204].MoneyPrice, items[204].PriceItemType, items[204].RequiredItemAmount), Is.EqualTo((0u, (ushort)0xE00D, (ushort)12)));
         Assert.That((items[205].MoneyPrice, items[205].PriceItemType, items[205].RequiredItemAmount), Is.EqualTo((500u, (ushort)0xFFF2, (ushort)0)));
         Assert.That((items[206].MoneyPrice, items[206].PriceItemType, items[206].RequiredItemAmount), Is.EqualTo((1000u, (ushort)0, (ushort)0)));
+        Assert.That((items[251].MoneyPrice, items[251].PriceItemType, items[251].RequiredItemAmount), Is.EqualTo((0u, (ushort)0, (ushort)0)), "open to offers");
     }
 
-    private static async ValueTask AddItemAsync(GameLogic.Player seller, byte slot, ItemDefinition definition, ShopPrice price)
+    private static async ValueTask AddItemAsync(GameLogic.Player seller, byte slot, ItemDefinition definition, ShopPrice? price)
     {
         var item = new Persistence.BasicModel.Item { Definition = definition, ItemSlot = slot, Durability = 20 };
         item.SetStorePrice(price);

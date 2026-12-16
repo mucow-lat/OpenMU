@@ -6,6 +6,7 @@ namespace MUnique.OpenMU.GameLogic;
 
 using System.IO;
 using System.Runtime.CompilerServices;
+using MUnique.OpenMU.AttributeSystem;
 using MUnique.OpenMU.GameLogic.PlugIns;
 using MUnique.OpenMU.GameLogic.Views.Inventory;
 using MUnique.OpenMU.Persistence;
@@ -25,15 +26,28 @@ public static class PlayerItemExtensions
     {
         item.ThrowNotInitializedProperty(item.Definition is null, nameof(item.Definition));
 
+        return player.CompliesAttributeRequirements(item)
+            && item.Definition.QualifiedCharacters.Contains(player.SelectedCharacter!.CharacterClass!);
+    }
+
+    /// <summary>
+    /// Determines whether the player has the level and the stats which the specified item requires.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="item">The item.</param>
+    /// <param name="getValue">Gets the value to compare with a requirement; by default, the player's current one.</param>
+    /// <returns><c>True</c>, if the player has the required level and stats; Otherwise, <c>false</c>.</returns>
+    public static bool CompliesAttributeRequirements(this Player player, Item item, Func<AttributeDefinition, float>? getValue = null)
+    {
         foreach (var requirement in item.GetRequirements(player.GameContext.Configuration))
         {
-            if (player.Attributes![requirement.Attr] < requirement.Value)
+            if ((getValue?.Invoke(requirement.Attr) ?? player.Attributes![requirement.Attr]) < requirement.Value)
             {
                 return false;
             }
         }
 
-        return item.Definition.QualifiedCharacters.Contains(player.SelectedCharacter!.CharacterClass!);
+        return true;
     }
 
     /// <summary>

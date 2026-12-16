@@ -533,7 +533,7 @@ public class SpeedHackAntiCheatTests
         var mountItem = new Item
         {
             ItemSlot = MUnique.OpenMU.DataModel.InventoryConstants.PetSlot,
-            Definition = new ItemDefinition
+            Definition = new Persistence.BasicModel.ItemDefinition
             {
                 Group = 13,
                 Number = 37, // Fenrir

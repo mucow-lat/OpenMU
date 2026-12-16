@@ -35,6 +35,17 @@ public sealed class ZenShopCurrencyExchange : IShopCurrencyExchange
     }
 
     /// <inheritdoc />
+    public ValueTask UndoAsync(ShopPurchase purchase)
+    {
+        if (!purchase.Seller.TryRemoveMoney(purchase.Price.Amount) || !purchase.Buyer.TryAddMoney(purchase.Price.Amount))
+        {
+            purchase.Buyer.Logger.LogError("Couldn't give {price} zen back to {buyer} from {seller}.", purchase.Price.Amount, purchase.Buyer, purchase.Seller);
+        }
+
+        return ValueTask.CompletedTask;
+    }
+
+    /// <inheritdoc />
     public ValueTask NotifySellerAsync(ShopPurchase purchase)
     {
         return purchase.Seller.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync());

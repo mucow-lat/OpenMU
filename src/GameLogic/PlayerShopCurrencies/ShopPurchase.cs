@@ -23,4 +23,9 @@ public sealed record ShopPurchase(Player Buyer, Player Seller, ShopPrice Price, 
     /// They are already moved into the inventory of the seller and attached to the <see cref="TradeContext"/>.
     /// </summary>
     public IList<(Item Item, byte BuyerSlot)> PaymentItems { get; } = new List<(Item Item, byte BuyerSlot)>();
+
+    /// <summary>
+    /// Gets or sets the part of a combined <see cref="Price"/> which couldn't be paid.
+    /// </summary>
+    public ShopPrice? FailedPart { get; set; }
 }

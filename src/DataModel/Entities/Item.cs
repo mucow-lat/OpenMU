@@ -76,6 +76,21 @@ public partial class Item
     public CashShopCoinType? StorePriceCoinType { get; set; }
 
     /// <summary>
+    /// Gets or sets the zen which is paid in addition to a <see cref="StorePrice"/> in items.
+    /// </summary>
+    public int? StorePriceMoney { get; set; }
+
+    /// <summary>
+    /// Gets or sets the definition of the second kind of items, which are paid in addition to a <see cref="StorePrice"/> in items.
+    /// </summary>
+    public virtual ItemDefinition? StorePriceSecondItemDefinition { get; set; }
+
+    /// <summary>
+    /// Gets or sets the amount of <see cref="StorePriceSecondItemDefinition"/>.
+    /// </summary>
+    public int? StorePriceSecondAmount { get; set; }
+
+    /// <summary>
     /// Gets or sets the pet experience.
     /// Only applies, if this item is actually a trainable pet.
     /// </summary>

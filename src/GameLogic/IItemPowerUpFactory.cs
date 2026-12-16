@@ -30,4 +30,14 @@ public interface IItemPowerUpFactory
     /// <param name="gameConfiguration">The game configuration.</param>
     /// <returns>The created set power ups.</returns>
     IEnumerable<PowerUpWrapper> GetSetPowerUps(IEnumerable<Item> equippedItems, AttributeSystem attributeSystem, GameConfiguration gameConfiguration);
+
+    /// <summary>
+    /// mu-cow: Gets only the movement speed power ups of an equipped item whose requirements aren't met. The client
+    /// moves the character by what it wears, so the server has to count the same speed: otherwise it would
+    /// set the character back and take it for a speed hack.
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <param name="attributeSystem">The attribute system.</param>
+    /// <returns>The movement speed power ups of the item.</returns>
+    IEnumerable<PowerUpWrapper> GetMovementSpeedPowerUps(Item item, AttributeSystem attributeSystem);
 }

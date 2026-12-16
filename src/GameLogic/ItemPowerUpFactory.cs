@@ -167,6 +167,37 @@ public class ItemPowerUpFactory : IItemPowerUpFactory
         return result.SelectMany(p => PowerUpWrapper.CreateByPowerUpDefinition(p, attributeHolder));
     }
 
+    /// <inheritdoc/>
+    public IEnumerable<PowerUpWrapper> GetMovementSpeedPowerUps(Item item, AttributeSystem attributeHolder)
+    {
+        if (item.Definition is null || item.Durability <= 0)
+        {
+            yield break;
+        }
+
+        foreach (var attribute in item.Definition.BasePowerUpAttributes.Where(a => IsMovementSpeed(a.TargetAttribute)))
+        {
+            foreach (var powerUp in this.GetBasePowerUpWrappers(item, attributeHolder, attribute))
+            {
+                yield return powerUp;
+            }
+        }
+
+        // An upgraded Fenrir is faster by its option.
+        foreach (var bonus in this.GetOptionCombinationBonus([item], this._gameConfiguration).Where(b => IsMovementSpeed(b.TargetAttribute)))
+        {
+            foreach (var powerUp in PowerUpWrapper.CreateByPowerUpDefinition(bonus, attributeHolder))
+            {
+                yield return powerUp;
+            }
+        }
+    }
+
+    private static bool IsMovementSpeed(AttributeDefinition? attribute)
+    {
+        return attribute == Stats.MovementSpeed || attribute == Stats.MovementSpeedUnderwater;
+    }
+
     /// <summary>
     /// Finds the level bonus of the level table of a base power-up at the level.
     /// </summary>

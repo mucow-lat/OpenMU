@@ -6,6 +6,7 @@ namespace MUnique.OpenMU.Tests;
 
 using Microsoft.Extensions.Logging.Abstractions;
 using MUnique.OpenMU.GameLogic;
+using MUnique.OpenMU.Persistence;
 using MUnique.OpenMU.Persistence.InMemory;
 using MUnique.OpenMU.PlugIns;
 
@@ -20,11 +21,12 @@ public static class GameContextTestHelper
     /// <param name="additionalPlugInConfigurations">Additional plugin configurations which should be applied, e.g. to deactivate specific plugins.</param>
     /// <param name="dropGenerator">The drop generator to use, e.g. to test reward item drops. Defaults to <see cref="NullDropGenerator"/>, which never generates anything.</param>
     /// <param name="maximumLevel">The maximum character level of the configuration. Needs to be greater than 0 for tests which grant experience, since experience gain stops at the maximum level.</param>
+    /// <param name="persistenceContextProvider">The persistence context provider to use, e.g. to test failing saves. Defaults to a new in-memory one.</param>
     /// <returns>The game context with MuHelperFeaturePlugIn configured.</returns>
-    public static IGameContext CreateGameContext(IEnumerable<PlugInConfiguration>? additionalPlugInConfigurations = null, IDropGenerator? dropGenerator = null, short maximumLevel = 0)
+    public static IGameContext CreateGameContext(IEnumerable<PlugInConfiguration>? additionalPlugInConfigurations = null, IDropGenerator? dropGenerator = null, short maximumLevel = 0, IPersistenceContextProvider? persistenceContextProvider = null)
     {
         dropGenerator ??= NullDropGenerator.Instance;
-        var contextProvider = new InMemoryPersistenceContextProvider();
+        var contextProvider = persistenceContextProvider ?? new InMemoryPersistenceContextProvider();
         var context = contextProvider.CreateNewContext();
         var gameConfig = context.CreateNew<MUnique.OpenMU.Persistence.BasicModel.GameConfiguration>();
         var mapDef = context.CreateNew<MUnique.OpenMU.Persistence.BasicModel.GameMapDefinition>();

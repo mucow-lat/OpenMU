@@ -135,7 +135,11 @@ public static class InventoryConstants
     /// <summary>
     /// The number of personal store rows.
     /// </summary>
-    public static readonly byte StoreRows = 4;
+    /// <remarks>
+    /// The original has 4. The slot number is a byte and the store begins at 204, so 6 rows
+    /// (up to slot 251) are the most which fit.
+    /// </remarks>
+    public static readonly byte StoreRows = 6;
 
     /// <summary>
     /// The size of the personal store.

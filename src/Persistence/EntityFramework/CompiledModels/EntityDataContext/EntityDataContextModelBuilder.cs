@@ -12,7 +12,7 @@ namespace MUnique.OpenMU.Persistence.EntityFramework.CompiledModels.ForEntityDat
     public partial class EntityDataContextModel
     {
         private EntityDataContextModel()
-            : base(skipDetectChanges: false, modelId: new Guid("f7f8b383-ff32-43f8-baec-11c76e079c81"), entityTypeCount: 129)
+            : base(skipDetectChanges: false, modelId: new Guid("99a507f3-3e6a-4eba-a311-f347797195a8"), entityTypeCount: 129)
         {
         }
 
@@ -264,6 +264,7 @@ namespace MUnique.OpenMU.Persistence.EntityFramework.CompiledModels.ForEntityDat
             ItemEntityType.CreateForeignKey1(item, itemDefinition);
             ItemEntityType.CreateForeignKey2(item, itemStorage);
             ItemEntityType.CreateForeignKey3(item, itemDefinition);
+            ItemEntityType.CreateForeignKey4(item, itemDefinition);
             ItemAppearanceEntityType.CreateForeignKey1(itemAppearance, appearanceData);
             ItemAppearanceEntityType.CreateForeignKey2(itemAppearance, itemDefinition);
             ItemAppearanceItemOptionTypeEntityType.CreateForeignKey1(itemAppearanceItemOptionType, itemAppearance);

@@ -60,6 +60,19 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// </summary>
     private static readonly TimeSpan HeroStateDuration = TimeSpan.FromHours(1);
 
+    /// <summary>
+    /// The attributes which equipped items require (see <see cref="InventoryStorage.RefreshActiveItemsAsync"/>).
+    /// </summary>
+    private static readonly HashSet<AttributeDefinition> ItemRequirementAttributes =
+    [
+        Stats.Level,
+        Stats.TotalStrength,
+        Stats.TotalAgility,
+        Stats.TotalVitality,
+        Stats.TotalEnergy,
+        Stats.TotalLeadership,
+    ];
+
     private readonly MoveItemAction _moveAction = new();
 
     private readonly PlayerExperience _experience;
@@ -626,7 +639,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         get
         {
             if (this._petCommandManager is null
-                && this.Inventory?.GetItem(InventoryConstants.RightHandSlot) is { } pet && pet.IsTrainablePet())
+                && this.Inventory?.GetItem(InventoryConstants.RightHandSlot) is { } pet && pet.IsTrainablePet()
+                && (this.Inventory.AsInventoryStorage?.IsItemActive(pet) ?? true))
             {
                 // Since the Raven is currently the only pet that can attack, we directly use it.
                 // However, in the future we might use a factory as a strategy plugin here which creates the command manager
@@ -2302,6 +2316,12 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
                 || LimitCurrentAttribute(Stats.MaximumAbility, Stats.CurrentAbility);
 
             await this.InvokeViewPlugInAsync<IUpdateStatsPlugIn>(p => p.UpdateStatsAsync(attribute.Definition, attribute.Value)).ConfigureAwait(false);
+
+            if (ItemRequirementAttributes.Contains(attribute.Definition)
+                && this.Inventory?.AsInventoryStorage is { } inventory)
+            {
+                await inventory.RefreshActiveItemsAsync().ConfigureAwait(false);
+            }
         }
         catch (Exception ex)
         {

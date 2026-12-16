@@ -2303,6 +2303,15 @@ namespace MUnique.OpenMU.Persistence.EntityFramework.Migrations
                     b.Property<Guid?>("StorePriceItemDefinitionId")
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("StorePriceMoney")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("StorePriceSecondAmount")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("StorePriceSecondItemDefinitionId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
 
                     b.HasIndex("DefinitionId");
@@ -2310,6 +2319,8 @@ namespace MUnique.OpenMU.Persistence.EntityFramework.Migrations
                     b.HasIndex("ItemStorageId");
 
                     b.HasIndex("StorePriceItemDefinitionId");
+
+                    b.HasIndex("StorePriceSecondItemDefinitionId");
 
                     b.ToTable("Item", "data");
                 });
@@ -5486,11 +5497,17 @@ namespace MUnique.OpenMU.Persistence.EntityFramework.Migrations
                         .WithMany()
                         .HasForeignKey("StorePriceItemDefinitionId");
 
+                    b.HasOne("MUnique.OpenMU.Persistence.EntityFramework.Model.ItemDefinition", "RawStorePriceSecondItemDefinition")
+                        .WithMany()
+                        .HasForeignKey("StorePriceSecondItemDefinitionId");
+
                     b.Navigation("RawDefinition");
 
                     b.Navigation("RawItemStorage");
 
                     b.Navigation("RawStorePriceItemDefinition");
+
+                    b.Navigation("RawStorePriceSecondItemDefinition");
                 });
 
             modelBuilder.Entity("MUnique.OpenMU.Persistence.EntityFramework.Model.ItemAppearance", b =>

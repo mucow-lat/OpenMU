@@ -1823,6 +1823,9 @@ internal sealed class BasicModelConverter
         target.StorePrice = source.StorePrice;
         target.StorePriceItemDefinition = (MUnique.OpenMU.DataModel.Configuration.Items.ItemDefinition)this.ConvertObject(source.StorePriceItemDefinition)!;
         target.StorePriceCoinType = source.StorePriceCoinType;
+        target.StorePriceMoney = source.StorePriceMoney;
+        target.StorePriceSecondItemDefinition = (MUnique.OpenMU.DataModel.Configuration.Items.ItemDefinition)this.ConvertObject(source.StorePriceSecondItemDefinition)!;
+        target.StorePriceSecondAmount = source.StorePriceSecondAmount;
         target.PetExperience = source.PetExperience;
         return target;
     }

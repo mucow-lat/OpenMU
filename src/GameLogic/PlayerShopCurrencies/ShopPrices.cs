@@ -31,6 +31,7 @@ public static class ShopPrices
     private static readonly ZenShopCurrencyExchange ZenExchange = new();
     private static readonly ItemShopCurrencyExchange ItemExchange = new();
     private static readonly AccountCoinShopCurrencyExchange CoinExchange = new();
+    private static readonly CombinedShopCurrencyExchange CombinedExchange = new();
 
     private static readonly IReadOnlyList<(CashShopCoinType CoinType, string NameResourceKey, string[] ChatAliases, Func<PlayerShopCurrenciesConfiguration, bool> IsAllowed)> Coins =
     [
@@ -60,6 +61,11 @@ public static class ShopPrices
     /// <returns><c>true</c>, if the price can be used.</returns>
     public static bool IsAllowed(IGameContext gameContext, ShopPrice price)
     {
+        if (price.IsCombined)
+        {
+            return price.IsWellFormed && price.Parts.All(part => IsAllowed(gameContext, part));
+        }
+
         if (price.Kind == ShopPriceKind.Zen)
         {
             return true;
@@ -171,12 +177,19 @@ public static class ShopPrices
 
     /// <summary>
     /// Gets the localized name of the currency of a price, e.g. "Jewel of Bless" or "Goblin Points".
+    /// The other parts of a combined price follow with their amounts, e.g. "Jewel of Bless + 5 Jewel of Soul",
+    /// so that it can be shown after the <see cref="ShopPrice.Amount"/>.
     /// </summary>
     /// <param name="player">The player to which the name is shown.</param>
     /// <param name="price">The price.</param>
     /// <returns>The localized name.</returns>
     public static string GetCurrencyName(this Player player, ShopPrice price)
     {
+        if (price.IsCombined)
+        {
+            return string.Join(" + ", price.Parts.Select((part, i) => i == 0 ? player.GetCurrencyName(part) : $"{part.Amount} {player.GetCurrencyName(part)}"));
+        }
+
         switch (price.Kind)
         {
             case ShopPriceKind.Item:
@@ -191,6 +204,13 @@ public static class ShopPrices
                 return player.GetLocalizedMessage(nameof(PlayerMessage.ShopCurrencyZen));
         }
     }
+
+    /// <summary>
+    /// Gets the exchange which pays the price, all its parts together.
+    /// </summary>
+    /// <param name="price">The price.</param>
+    /// <returns>The exchange.</returns>
+    public static IShopCurrencyExchange GetExchange(ShopPrice price) => price.IsCombined ? CombinedExchange : GetExchange(price.Kind);
 
     /// <summary>
     /// Gets the exchange which pays prices of the specified kind.

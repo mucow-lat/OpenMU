@@ -78,6 +78,20 @@ public sealed class AccountCoinShopCurrencyExchange : IShopCurrencyExchange
     }
 
     /// <inheritdoc />
+    public ValueTask UndoAsync(ShopPurchase purchase)
+    {
+        if (purchase.Price.CoinType is { } coinType
+            && purchase.Buyer.Account is { } buyerAccount
+            && purchase.Seller.Account is { } sellerAccount)
+        {
+            sellerAccount.SetCashShopCoins(coinType, Math.Max(sellerAccount.GetCashShopCoins(coinType) - purchase.Price.Amount, 0));
+            buyerAccount.SetCashShopCoins(coinType, (int)Math.Min((long)buyerAccount.GetCashShopCoins(coinType) + purchase.Price.Amount, int.MaxValue));
+        }
+
+        return ValueTask.CompletedTask;
+    }
+
+    /// <inheritdoc />
     public ValueTask NotifySellerAsync(ShopPurchase purchase)
     {
         return purchase.Seller.ShowLocalizedBlueMessageAsync(

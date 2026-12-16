@@ -29,6 +29,13 @@ public interface IShopCurrencyExchange
     ValueTask<ShopPaymentResult> TryPayAsync(ShopPurchase purchase);
 
     /// <summary>
+    /// Gives a successful payment back to the buyer, because the sold item couldn't be moved or saved.
+    /// </summary>
+    /// <param name="purchase">The purchase.</param>
+    /// <returns>The value task.</returns>
+    ValueTask UndoAsync(ShopPurchase purchase);
+
+    /// <summary>
     /// Notifies the seller about the received payment, after it was successful.
     /// </summary>
     /// <param name="purchase">The purchase.</param>
