@@ -87,6 +87,62 @@ public class InactiveEquipmentTest
     }
 
     /// <summary>
+    /// Tests that inactive wings still let their wearer fly, so that he can enter (and stay in) Icarus.
+    /// </summary>
+    [Test]
+    public async ValueTask InactiveItemKeepsFlyingAsync()
+    {
+        var player = await CreatePlayerWearingAsync(c => [CreateItem(c, 0, Stats.Level, 180, Stats.CanFly, 1)]).ConfigureAwait(false);
+
+        AssertActive(player, 0, false);
+        Assert.That(player.Attributes![Stats.CanFly], Is.EqualTo(1));
+    }
+
+    /// <summary>
+    /// Tests that an inactive Dinorant lets its rider fly, without the damage it gives when it's active.
+    /// </summary>
+    [Test]
+    public async ValueTask InactiveDinorantOnlyFliesAsync()
+    {
+        var player = await CreatePlayerWearingAsync(c => [CreateItem(c, 0, Stats.Level, 110, Stats.IsDinorantEquipped, 1)]).ConfigureAwait(false);
+
+        AssertActive(player, 0, false);
+        Assert.That(player.Attributes![Stats.CanFly], Is.EqualTo(1));
+        Assert.That(player.Attributes[Stats.IsDinorantEquipped], Is.Zero);
+    }
+
+    /// <summary>
+    /// Tests that worn items work without their requirements while the rule is off, and that a refresh
+    /// applies it when it's switched.
+    /// </summary>
+    [Test]
+    public async ValueTask RuleCanBeSwitchedAsync()
+    {
+        var isRuleOn = false;
+        InventoryStorage.WornItemsNeedRequirements = () => isRuleOn;
+        try
+        {
+            var player = await CreatePlayerWearingAsync(c => [CreateItem(c, 0, Stats.Level, 180)]).ConfigureAwait(false);
+            AssertActive(player, 0, true);
+            Assert.That(player.Attributes![Stats.DefenseBase], Is.EqualTo(ItemDefense));
+
+            isRuleOn = true;
+            await player.Inventory!.AsInventoryStorage!.RefreshActiveItemsAsync().ConfigureAwait(false);
+            AssertActive(player, 0, false);
+            Assert.That(player.Attributes[Stats.DefenseBase], Is.Zero);
+
+            isRuleOn = false;
+            await player.Inventory.AsInventoryStorage.RefreshActiveItemsAsync().ConfigureAwait(false);
+            AssertActive(player, 0, true);
+            Assert.That(player.Attributes[Stats.DefenseBase], Is.EqualTo(ItemDefense));
+        }
+        finally
+        {
+            InventoryStorage.WornItemsNeedRequirements = null;
+        }
+    }
+
+    /// <summary>
     /// Tests that a change of the durability doesn't wake an inactive item up, and that taking it off
     /// doesn't take the skill of another equipped item away.
     /// </summary>

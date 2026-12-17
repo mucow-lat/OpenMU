@@ -32,7 +32,7 @@ public class InventoryStorage : Storage, IInventoryStorage
 
     /// <summary>
     /// mu-cow: the equipped items whose level or stat requirements aren't met (a reset takes the stats,
-    /// not the equipment), as the original's m_IsValidItem. They give nothing but their movement speed.
+    /// not the equipment), as the original's m_IsValidItem. They give nothing but their movement speed and flying.
     /// The set is replaced, never changed.
     /// </summary>
     private volatile IReadOnlySet<Item> _inactiveItems = new HashSet<Item>();
@@ -74,6 +74,12 @@ public class InventoryStorage : Storage, IInventoryStorage
 
         this.InitializePowerUps();
     }
+
+    /// <summary>
+    /// Gets or sets whether worn items need their level and stats to work; without it, they do. When the
+    /// answer changes, <see cref="RefreshActiveItemsAsync"/> applies it to a player who is in the game.
+    /// </summary>
+    public static Func<bool>? WornItemsNeedRequirements { get; set; }
 
     /// <summary>
     /// Gets or sets what is called when other equipped items than before are inactive, for the view.
@@ -340,13 +346,15 @@ public class InventoryStorage : Storage, IInventoryStorage
 
     private bool MeetsRequirements(Item item, Func<AttributeDefinition, float>? getValue = null)
     {
-        return item.Definition is null || this._player.CompliesAttributeRequirements(item, getValue);
+        return item.Definition is null
+            || WornItemsNeedRequirements?.Invoke() is false
+            || this._player.CompliesAttributeRequirements(item, getValue);
     }
 
     private IReadOnlyList<PowerUpWrapper> CreatePowerUps(Item item, AttributeSystem attributes)
     {
         var factory = this._gameContext.ItemPowerUpFactory;
-        return (this.IsItemActive(item) ? factory.GetPowerUps(item, attributes) : factory.GetMovementSpeedPowerUps(item, attributes)).ToList();
+        return (this.IsItemActive(item) ? factory.GetPowerUps(item, attributes) : factory.GetTravelPowerUps(item, attributes)).ToList();
     }
 
     private void RemovePowerUps(Item item)

@@ -32,12 +32,12 @@ public interface IItemPowerUpFactory
     IEnumerable<PowerUpWrapper> GetSetPowerUps(IEnumerable<Item> equippedItems, AttributeSystem attributeSystem, GameConfiguration gameConfiguration);
 
     /// <summary>
-    /// mu-cow: Gets only the movement speed power ups of an equipped item whose requirements aren't met. The client
+    /// mu-cow: Gets only the movement speed and flying power ups of an equipped item whose requirements aren't met. The client
     /// moves the character by what it wears, so the server has to count the same speed: otherwise it would
-    /// set the character back and take it for a speed hack.
+    /// set the character back and take it for a speed hack. Flying is all that Icarus asks.
     /// </summary>
     /// <param name="item">The item.</param>
     /// <param name="attributeSystem">The attribute system.</param>
-    /// <returns>The movement speed power ups of the item.</returns>
-    IEnumerable<PowerUpWrapper> GetMovementSpeedPowerUps(Item item, AttributeSystem attributeSystem);
+    /// <returns>The movement speed and flying power ups of the item.</returns>
+    IEnumerable<PowerUpWrapper> GetTravelPowerUps(Item item, AttributeSystem attributeSystem);
 }

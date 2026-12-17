@@ -168,16 +168,25 @@ public class ItemPowerUpFactory : IItemPowerUpFactory
     }
 
     /// <inheritdoc/>
-    public IEnumerable<PowerUpWrapper> GetMovementSpeedPowerUps(Item item, AttributeSystem attributeHolder)
+    public IEnumerable<PowerUpWrapper> GetTravelPowerUps(Item item, AttributeSystem attributeHolder)
     {
         if (item.Definition is null || item.Durability <= 0)
         {
             yield break;
         }
 
-        foreach (var attribute in item.Definition.BasePowerUpAttributes.Where(a => IsMovementSpeed(a.TargetAttribute)))
+        foreach (var attribute in item.Definition.BasePowerUpAttributes.Where(a => IsMovementSpeed(a.TargetAttribute) || a.TargetAttribute == Stats.CanFly))
         {
             foreach (var powerUp in this.GetBasePowerUpWrappers(item, attributeHolder, attribute))
+            {
+                yield return powerUp;
+            }
+        }
+
+        // A Dinorant flies by its own attribute, which also raises the damage: only the flying is given.
+        foreach (var attribute in item.Definition.BasePowerUpAttributes.Where(a => a.TargetAttribute == Stats.IsDinorantEquipped))
+        {
+            foreach (var powerUp in this.GetBasePowerUpWrappers(item, attributeHolder, attribute, Stats.CanFly))
             {
                 yield return powerUp;
             }
