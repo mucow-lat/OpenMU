@@ -70,6 +70,13 @@ public class FruitConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
             return false;
         }
 
+        if (!isAdding)
+        {
+            // A fruit never takes a stat below its starting value.
+            var removablePoints = (int)(player.Attributes![statAttribute] - statAttributeDefinition.BaseValue);
+            maximumRemainingPoints = Math.Min(maximumRemainingPoints, removablePoints);
+        }
+
         var successPercentage = this.GetSuccessPercentage(player, isAdding);
         if (Rand.NextRandomBool(successPercentage))
         {

@@ -11,11 +11,12 @@ using MUnique.OpenMU.GameLogic.Views.Inventory;
 /// Pays prices in items, e.g. jewels, by moving them from the inventory of the buyer to the one of the seller.
 /// </summary>
 /// <remarks>
-/// Only whole items are moved: a single item counts one piece, bundles of the jewel mix count their pieces.
-/// Bundles are never split, and there is no change, so the buyer needs a combination of items which
-/// matches the price exactly. No items are created or deleted: they are moved within the persistence
-/// context of the <see cref="ShopPurchase.TradeContext"/>, which also moves the sold item, so that
-/// everything is saved together.
+/// A single item counts one piece, bundles of the jewel mix count their pieces. Items are moved as they are;
+/// only when a bundle has more pieces than needed, the paid ones are split off into a new item for the seller,
+/// and the rest stays with the buyer. Single items never arrive as a bundle: bundling costs a fee at the NPC,
+/// which a purchase between two own characters would avoid. Taking items out of a bundle is free anyway.
+/// Everything happens within the persistence context of the <see cref="ShopPurchase.TradeContext"/>, which also
+/// moves the sold item, so that everything is saved together.
 /// </remarks>
 public sealed class ItemShopCurrencyExchange : IShopCurrencyExchange
 {
@@ -49,11 +50,7 @@ public sealed class ItemShopCurrencyExchange : IShopCurrencyExchange
             return ShopPaymentResult.LackOfCurrency;
         }
 
-        if (SelectRows(rows, purchase.Price.Amount) is not { } selectedRows)
-        {
-            return ShopPaymentResult.ExactAmountNotPayable;
-        }
-
+        var selectedRows = SelectRows(rows, purchase.Price.Amount);
         if (purchase.Buyer.Inventory is not { } buyerInventory || purchase.Seller.Inventory is not { } sellerInventory)
         {
             return ShopPaymentResult.Failed;
@@ -68,7 +65,18 @@ public sealed class ItemShopCurrencyExchange : IShopCurrencyExchange
 
         for (var i = 0; i < selectedRows.Count; i++)
         {
-            var item = selectedRows[i].Item;
+            var (item, pieces, paidPieces) = selectedRows[i];
+            if (paidPieces < pieces)
+            {
+                if (!await TrySplitBundleAsync(purchase, item, pieces, paidPieces, sellerSlots[i]).ConfigureAwait(false))
+                {
+                    await this.UndoAsync(purchase).ConfigureAwait(false);
+                    return ShopPaymentResult.Failed;
+                }
+
+                continue;
+            }
+
             var buyerSlot = item.ItemSlot;
             purchase.TradeContext.Attach(item);
             await buyerInventory.RemoveItemAsync(item).ConfigureAwait(false);
@@ -102,6 +110,18 @@ public sealed class ItemShopCurrencyExchange : IShopCurrencyExchange
         }
 
         purchase.PaymentItems.Clear();
+
+        foreach (var split in purchase.BundleSplits)
+        {
+            await purchase.Seller.Inventory!.RemoveItemAsync(split.PaidPart).ConfigureAwait(false);
+            purchase.TradeContext.Detach(split.PaidPart);
+            split.Bundle.Definition = split.OriginalDefinition;
+            split.Bundle.Level = split.OriginalLevel;
+            split.Bundle.Durability = split.OriginalDurability;
+            purchase.TradeContext.Detach(split.Bundle);
+        }
+
+        purchase.BundleSplits.Clear();
     }
 
     /// <inheritdoc />
@@ -110,6 +130,11 @@ public sealed class ItemShopCurrencyExchange : IShopCurrencyExchange
         foreach (var (item, _) in purchase.PaymentItems)
         {
             await purchase.Seller.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
+        }
+
+        foreach (var split in purchase.BundleSplits)
+        {
+            await purchase.Seller.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(split.PaidPart)).ConfigureAwait(false);
         }
     }
 
@@ -120,51 +145,41 @@ public sealed class ItemShopCurrencyExchange : IShopCurrencyExchange
         {
             await purchase.Buyer.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(buyerSlot)).ConfigureAwait(false);
         }
+
+        foreach (var split in purchase.BundleSplits)
+        {
+            if (split.Bundle.Definition == split.OriginalDefinition)
+            {
+                await purchase.Buyer.InvokeViewPlugInAsync<IItemUpgradedPlugIn>(p => p.ItemUpgradedAsync(split.Bundle)).ConfigureAwait(false);
+                continue;
+            }
+
+            // It's another item for the client now.
+            await purchase.Buyer.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(split.Bundle.ItemSlot)).ConfigureAwait(false);
+            await purchase.Buyer.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(split.Bundle)).ConfigureAwait(false);
+        }
     }
 
     /// <summary>
-    /// Selects inventory rows whose pieces sum up exactly to the price.
+    /// Selects the inventory rows which pay the price, as few as possible, because each of them needs a slot of the seller.
     /// </summary>
-    /// <param name="rows">The available rows.</param>
+    /// <param name="rows">The available rows, which have to sum up to at least the price.</param>
     /// <param name="price">The price.</param>
-    /// <returns>The selected rows; <c>null</c>, if no combination matches the price exactly.</returns>
-    /// <remarks>
-    /// The work and memory grow with the price, so it's only called when the rows sum up to at least the price.
-    /// That bounds the price by the items which the buyer actually has, not by a configured maximum.
-    /// </remarks>
-    internal static IReadOnlyList<(Item Item, int Pieces)>? SelectRows(IReadOnlyList<(Item Item, int Pieces)> rows, int price)
+    /// <returns>The selected rows with their paid pieces. Only the last one may be paid partially.</returns>
+    internal static IReadOnlyList<(Item Item, int Pieces, int PaidPieces)> SelectRows(IReadOnlyList<(Item Item, int Pieces)> rows, int price)
     {
-        // A subset sum, because bundles can't be split: reachedBy[sum] is the index of the row which
-        // first reached the sum. The sums are iterated descending, so that each row is used at most once.
-        // Bigger rows come first, so that bundles are preferred over many single jewels.
-        var ordered = rows.OrderByDescending(r => r.Pieces).ToList();
-        var reachedBy = new int[price + 1];
-        Array.Fill(reachedBy, -1);
-        reachedBy[0] = int.MaxValue;
-        for (var rowIndex = 0; rowIndex < ordered.Count && reachedBy[price] < 0; rowIndex++)
-        {
-            var pieces = ordered[rowIndex].Pieces;
-            for (var sum = price; sum >= pieces; sum--)
-            {
-                if (reachedBy[sum] < 0 && reachedBy[sum - pieces] >= 0)
-                {
-                    reachedBy[sum] = rowIndex;
-                }
-            }
-        }
-
-        if (reachedBy[price] < 0)
-        {
-            return null;
-        }
-
-        var result = new List<(Item Item, int Pieces)>();
+        var available = rows.OrderByDescending(r => r.Pieces).ToList();
+        var result = new List<(Item Item, int Pieces, int PaidPieces)>();
         var remaining = price;
         while (remaining > 0)
         {
-            var row = ordered[reachedBy[remaining]];
-            result.Add(row);
-            remaining -= row.Pieces;
+            // The smallest row which covers the rest; otherwise the biggest one.
+            var index = Math.Max(0, available.FindLastIndex(r => r.Pieces >= remaining));
+            var (item, pieces) = available[index];
+            available.RemoveAt(index);
+            var paidPieces = Math.Min(pieces, remaining);
+            result.Add((item, pieces, paidPieces));
+            remaining -= paidPieces;
         }
 
         return result;
@@ -227,4 +242,37 @@ public sealed class ItemShopCurrencyExchange : IShopCurrencyExchange
     /// </returns>
     internal static int GetBundlePieces(Item bundle) =>
         bundle.Level == 0 && bundle.Durability > 1 ? (int)bundle.Durability : (bundle.Level + 1) * PiecesPerBundleLevel;
+
+    /// <summary>
+    /// Splits the paid pieces off a bundle of the buyer into a new item in the inventory of the seller.
+    /// </summary>
+    private static async ValueTask<bool> TrySplitBundleAsync(ShopPurchase purchase, Item bundle, int pieces, int paidPieces, byte sellerSlot)
+    {
+        var bundleDefinition = bundle.Definition!;
+        var singleDefinition = purchase.Price.PriceItem!;
+        var paidPart = purchase.TradeContext.CreateNew<Item>();
+        SetPieces(paidPart, paidPieces);
+        paidPart.ItemSlot = sellerSlot;
+        if (!await purchase.Seller.Inventory!.AddItemAsync(sellerSlot, paidPart).ConfigureAwait(false))
+        {
+            // Shouldn't happen, because the slot was free.
+            purchase.TradeContext.Detach(paidPart);
+            purchase.Buyer.Logger.LogError("Couldn't add {item} to the free slot {slot} of the inventory of {seller}.", paidPart, sellerSlot, purchase.Seller);
+            return false;
+        }
+
+        // Attached before it's changed, so that the context notices the change.
+        purchase.TradeContext.Attach(bundle);
+        purchase.BundleSplits.Add(new ShopBundleSplit(bundle, paidPart, bundleDefinition, bundle.Level, bundle.Durability));
+        SetPieces(bundle, pieces - paidPieces);
+        return true;
+
+        void SetPieces(Item item, int count)
+        {
+            // There are no bundles of one piece.
+            item.Definition = count == 1 ? singleDefinition : bundleDefinition;
+            item.Level = 0;
+            item.Durability = count;
+        }
+    }
 }

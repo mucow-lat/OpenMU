@@ -20,12 +20,6 @@ public enum ShopPaymentResult
     LackOfCurrency,
 
     /// <summary>
-    /// The buyer has enough jewels, but they can't pay the exact price, because bundles are not split
-    /// and there is no change.
-    /// </summary>
-    ExactAmountNotPayable,
-
-    /// <summary>
     /// The seller can't receive the payment, because it would exceed the maximum amount of the currency.
     /// </summary>
     SellerOverflow,

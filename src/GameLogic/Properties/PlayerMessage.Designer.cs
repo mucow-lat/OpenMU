@@ -1697,15 +1697,6 @@ namespace MUnique.OpenMU.GameLogic.Properties {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Your items can&apos;t pay exactly {0} {1}. Bundles are not split, and there is no change..
-        /// </summary>
-        public static string PlayerShopItemPriceNotPayableExactly {
-            get {
-                return ResourceManager.GetString("PlayerShopItemPriceNotPayableExactly", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to You need {0} {1} to buy this item..
         /// </summary>
         public static string PlayerShopNotEnoughCurrency {

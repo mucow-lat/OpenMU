@@ -91,6 +91,17 @@ public class TradeButtonAction : BaseTradeAction
             return TradeResult.Cancelled;
         }
 
+        // The trade context takes every item for one which the database knows already. An item created
+        // since the last periodic save isn't there yet, and the trade couldn't be saved. So both save first.
+        if (!await TrySaveBeforeTradeAsync(trader).ConfigureAwait(false) || !await TrySaveBeforeTradeAsync(tradingPartner).ConfigureAwait(false))
+        {
+            await this.SendMessageAsync(trader, nameof(PlayerMessage.UnexpectedErrorDuringClosingTrade)).ConfigureAwait(false);
+            await this.SendMessageAsync(tradingPartner, nameof(PlayerMessage.UnexpectedErrorDuringClosingTrade)).ConfigureAwait(false);
+            context.Allowed = false;
+            partnerContext.Allowed = false;
+            return TradeResult.Cancelled;
+        }
+
         this.AttachItemsToPersistenceContext(traderItems, itemContext);
         this.AttachItemsToPersistenceContext(tradePartnerItems, itemContext);
 
@@ -128,6 +139,25 @@ public class TradeButtonAction : BaseTradeAction
             (trader as Player)?.Logger.LogError(exception, $"An unexpected error occured during closing the trade. trader: {trader.Name}, partner:{tradingPartner.Name}");
             return TradeResult.Cancelled;
         }
+    }
+
+    private static async ValueTask<bool> TrySaveBeforeTradeAsync(ITrader trader)
+    {
+        try
+        {
+            if (await trader.SaveProgressAsync().ConfigureAwait(false))
+            {
+                return true;
+            }
+
+            (trader as Player)?.Logger.LogError("Couldn't save {trader} before closing a trade; it is cancelled.", trader.Name);
+        }
+        catch (Exception ex)
+        {
+            (trader as Player)?.Logger.LogError(ex, "Couldn't save {trader} before closing a trade; it is cancelled.", trader.Name);
+        }
+
+        return false;
     }
 
     private async ValueTask<bool> CheckItemsAreTradableAsync(ITrader trader, IEnumerable<Item> items)

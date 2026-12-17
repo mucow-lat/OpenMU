@@ -1001,9 +1001,6 @@ Ampliaciones de inventario: {18}</value>
   <data name="PlayerShopNotEnoughCurrency" xml:space="preserve">
     <value>Necesitas {0} {1} para comprar este ítem.</value>
   </data>
-  <data name="PlayerShopItemPriceNotPayableExactly" xml:space="preserve">
-    <value>Tus ítems no alcanzan a pagar exactamente {0} {1}. Los paquetes no se dividen y no hay vuelto.</value>
-  </data>
   <data name="PlayerShopCoinsReceived" xml:space="preserve">
     <value>Recibiste {0} {1} por un ítem de tu tienda.</value>
   </data>

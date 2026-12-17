@@ -130,6 +130,15 @@ public class BuyRequestAction
                 return ShopPaymentResult.Failed;
             }
 
+            // The trade context takes every item it moves for one which the database knows already. An item
+            // created since the last periodic save - a jewel taken out of a bundle, a new bundle - isn't there yet,
+            // and the purchase couldn't be saved. So both save first, and nothing is moved if that fails.
+            if (!await TrySaveBeforePurchaseAsync(player).ConfigureAwait(false) || !await TrySaveBeforePurchaseAsync(requestedPlayer).ConfigureAwait(false))
+            {
+                await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.Undefined, null)).ConfigureAwait(false);
+                return ShopPaymentResult.Failed;
+            }
+
             player.Logger.LogDebug("BuyRequest, Item Price: {0} {1}", price.Amount, price.PriceItem?.ToString() ?? price.CoinType?.ToString() ?? "zen");
             using var itemContext = requestedPlayer.GameContext.PersistenceContextProvider.CreateNewTradeContext();
             var purchase = new ShopPurchase(player, requestedPlayer, price, itemContext);
@@ -170,6 +179,25 @@ public class BuyRequestAction
         return ShopPaymentResult.Success;
     }
 
+    private static async ValueTask<bool> TrySaveBeforePurchaseAsync(Player player)
+    {
+        try
+        {
+            if (await player.SaveProgressAsync().ConfigureAwait(false))
+            {
+                return true;
+            }
+
+            player.Logger.LogError("Couldn't save {player} before a purchase in a player store; nothing is sold.", player);
+        }
+        catch (Exception ex)
+        {
+            player.Logger.LogError(ex, "Couldn't save {player} before a purchase in a player store; nothing is sold.", player);
+        }
+
+        return false;
+    }
+
     /// <summary>
     /// Moves the paid item to the buyer and saves it together with the items it was paid with.
     /// If that fails, the item and the payment are given back.
@@ -200,12 +228,23 @@ public class BuyRequestAction
                     buyer.PersistenceContext.Detach(paymentItem);
                 }
 
+                foreach (var split in purchase.BundleSplits)
+                {
+                    buyer.PersistenceContext.Detach(split.Bundle);
+                }
+
                 if (await tradeContext.SaveChangesAsync().ConfigureAwait(false))
                 {
                     buyer.PersistenceContext.Attach(item);
                     foreach (var (paymentItem, _) in purchase.PaymentItems)
                     {
                         seller.PersistenceContext.Attach(paymentItem);
+                    }
+
+                    foreach (var split in purchase.BundleSplits)
+                    {
+                        buyer.PersistenceContext.Attach(split.Bundle);
+                        seller.PersistenceContext.Attach(split.PaidPart);
                     }
 
                     return true;
@@ -228,6 +267,12 @@ public class BuyRequestAction
             {
                 tradeContext.Detach(paymentItem);
                 buyer.PersistenceContext.Attach(paymentItem);
+            }
+
+            foreach (var split in purchase.BundleSplits)
+            {
+                tradeContext.Detach(split.Bundle);
+                buyer.PersistenceContext.Attach(split.Bundle);
             }
         }
 
@@ -264,10 +309,6 @@ public class BuyRequestAction
                 // The client shows a message about zen for the result, so we tell the actual price.
                 await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(seller, ItemBuyResult.LackOfPriceCurrency, null)).ConfigureAwait(false);
                 await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.PlayerShopNotEnoughCurrency), price.Amount, player.GetCurrencyName(price)).ConfigureAwait(false);
-                break;
-            case ShopPaymentResult.ExactAmountNotPayable:
-                await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(seller, ItemBuyResult.LackOfPriceCurrency, null)).ConfigureAwait(false);
-                await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.PlayerShopItemPriceNotPayableExactly), price.Amount, player.GetCurrencyName(price)).ConfigureAwait(false);
                 break;
             case ShopPaymentResult.SellerOverflow:
             case ShopPaymentResult.SellerInventoryFull:

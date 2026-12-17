@@ -946,9 +946,6 @@ Inventarerweiterungen: {18}</value>
   <data name="PlayerShopNotEnoughCurrency" xml:space="preserve">
     <value>Sie benötigen {0} {1}, um diesen Gegenstand zu kaufen.</value>
   </data>
-  <data name="PlayerShopItemPriceNotPayableExactly" xml:space="preserve">
-    <value>Ihre Gegenstände ergeben nicht genau {0} {1}. Bündel werden nicht aufgeteilt, und es gibt kein Wechselgeld.</value>
-  </data>
   <data name="PlayerShopCoinsReceived" xml:space="preserve">
     <value>Sie haben {0} {1} für einen Gegenstand Ihres Ladens erhalten.</value>
   </data>

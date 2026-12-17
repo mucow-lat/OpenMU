@@ -1102,9 +1102,6 @@ Inventory Extensions: {18}</value>
   <data name="PlayerShopNotEnoughCurrency" xml:space="preserve">
     <value>You need {0} {1} to buy this item.</value>
   </data>
-  <data name="PlayerShopItemPriceNotPayableExactly" xml:space="preserve">
-    <value>Your items can't pay exactly {0} {1}. Bundles are not split, and there is no change.</value>
-  </data>
   <data name="PlayerShopCoinsReceived" xml:space="preserve">
     <value>You received {0} {1} for an item of your store.</value>
   </data>

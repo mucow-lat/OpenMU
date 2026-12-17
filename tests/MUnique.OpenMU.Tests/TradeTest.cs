@@ -4,6 +4,7 @@
 
 namespace MUnique.OpenMU.Tests;
 
+using System.Threading;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using MUnique.OpenMU.DataModel;
@@ -107,6 +108,31 @@ public class TradeTest
         Assert.AreEqual(trader2.PlayerState.CurrentState, PlayerState.EnteredWorld);
         Mock.Get(trader1.ViewPlugIns.GetPlugIn<ITradeFinishedPlugIn>()!).Verify(view => view!.TradeFinishedAsync(TradeResult.Success), Times.Once);
         Mock.Get(trader2.ViewPlugIns.GetPlugIn<ITradeFinishedPlugIn>()!).Verify(view => view!.TradeFinishedAsync(TradeResult.Success), Times.Once);
+    }
+
+    /// <summary>
+    /// Tests that a trade is cancelled and nothing changes hands, when one of the traders can't be saved before.
+    /// </summary>
+    [Test]
+    public async ValueTask TradeIsCancelledWhenSavingBeforeFailsAsync()
+    {
+        var trader1 = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var trader2 = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var item = this.GetItem();
+        await trader1.Inventory!.AddItemAsync(20, item).ConfigureAwait(false);
+        await new TradeRequestAction().RequestTradeAsync(trader1, trader2).ConfigureAwait(false);
+        await new TradeAcceptAction().HandleTradeAcceptAsync(trader2, true).ConfigureAwait(false);
+        await new MoveItemAction().MoveItemAsync(trader1, 20, Storages.Inventory, 0, Storages.Trade).ConfigureAwait(false);
+        ((InMemoryContext)trader2.PersistenceContext).SavedChanges += (_, _) => throw new InvalidOperationException("no database");
+
+        var tradeButtonHandler = new TradeButtonAction();
+        await tradeButtonHandler.TradeButtonChangedAsync(trader1, TradeButtonState.Checked).ConfigureAwait(false);
+        await tradeButtonHandler.TradeButtonChangedAsync(trader2, TradeButtonState.Checked).ConfigureAwait(false);
+
+        Assert.That(trader2.Inventory!.ItemStorage.Items, Is.Empty);
+        Assert.That(trader1.Inventory.ItemStorage.Items, Is.EquivalentTo(new[] { item }));
+        Assert.That(trader1.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld));
+        Assert.That(trader2.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld));
     }
 
     /// <summary>
@@ -234,6 +260,7 @@ public class TradeTest
         var trader = new Mock<ITrader>();
         trader.SetupAllProperties();
         trader.Setup(t => t.PlayerState).Returns(new StateMachine(playerState));
+        trader.Setup(t => t.SaveProgressAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
         var inventory = new Mock<IInventoryStorage>();
         var itemStorage = new Mock<ItemStorage>();
         itemStorage.Setup(i => i.Items).Returns(new List<Item>());

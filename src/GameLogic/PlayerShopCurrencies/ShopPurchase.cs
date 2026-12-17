@@ -25,6 +25,12 @@ public sealed record ShopPurchase(Player Buyer, Player Seller, ShopPrice Price, 
     public IList<(Item Item, byte BuyerSlot)> PaymentItems { get; } = new List<(Item Item, byte BuyerSlot)>();
 
     /// <summary>
+    /// Gets the bundles of the buyer which were split to pay.
+    /// The paid parts are already in the inventory of the seller; parts and bundles are attached to the <see cref="TradeContext"/>.
+    /// </summary>
+    public IList<ShopBundleSplit> BundleSplits { get; } = new List<ShopBundleSplit>();
+
+    /// <summary>
     /// Gets or sets the part of a combined <see cref="Price"/> which couldn't be paid.
     /// </summary>
     public ShopPrice? FailedPart { get; set; }

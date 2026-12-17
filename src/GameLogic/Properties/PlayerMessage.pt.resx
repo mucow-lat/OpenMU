@@ -1060,9 +1060,6 @@ Extensões de inventário: {18}</value>
   <data name="PlayerShopNotEnoughCurrency" xml:space="preserve">
     <value>Você precisa de {0} {1} para comprar este item.</value>
   </data>
-  <data name="PlayerShopItemPriceNotPayableExactly" xml:space="preserve">
-    <value>Seus itens não conseguem pagar exatamente {0} {1}. Pacotes não são divididos e não há troco.</value>
-  </data>
   <data name="PlayerShopCoinsReceived" xml:space="preserve">
     <value>Você recebeu {0} {1} por um item da sua loja.</value>
   </data>

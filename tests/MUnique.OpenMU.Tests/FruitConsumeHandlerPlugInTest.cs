@@ -50,4 +50,32 @@ public class FruitConsumeHandlerPlugInTest
         Assert.That(player.SelectedCharacter!.UsedNegFruitPoints, Is.EqualTo(removedPoints));
         Assert.That(player.SelectedCharacter.LevelUpPoints, Is.EqualTo(removedPoints));
     }
+
+    /// <summary>
+    /// Tests that a fruit only removes the points above the starting value of the stat.
+    /// The removed points are random, so it's tried several times.
+    /// </summary>
+    [Test]
+    [Repeat(30)]
+    public async Task RemovingStopsAtTheStartingValueAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var baseValue = player.SelectedCharacter!.CharacterClass!.StatAttributes.First(a => a.Attribute == Stats.BaseStrength).BaseValue;
+        player.Attributes![Stats.Level] = 100;
+        player.Attributes[Stats.BaseStrength] = baseValue + 1;
+        var fruit = new Item
+        {
+            Definition = new ItemDefinition { Group = 13, Number = 15, Width = 1, Height = 1, Durability = 1 },
+            Durability = 1,
+            Level = StrengthFruitLevel,
+            ItemSlot = FruitSlot,
+        };
+        await player.Inventory!.AddItemAsync(FruitSlot, fruit).ConfigureAwait(false);
+
+        await new FruitConsumeHandlerPlugIn().ConsumeItemAsync(player, fruit, null, FruitUsage.RemovePoints).ConfigureAwait(false);
+
+        Assert.That(player.Attributes[Stats.BaseStrength], Is.EqualTo(baseValue));
+        Assert.That(player.SelectedCharacter.UsedNegFruitPoints, Is.EqualTo(1));
+        Assert.That(player.SelectedCharacter.LevelUpPoints, Is.EqualTo(1));
+    }
 }
