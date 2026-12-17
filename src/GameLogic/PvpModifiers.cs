@@ -105,7 +105,8 @@ public enum PvpHitSource
 /// <param name="HitChanceMultiplier">Multiplies the chance to hit (the result stays between 3 % and 100 %).</param>
 /// <param name="ShieldShare">The share of the damage the defender's shield (SD) takes; OpenMU's is 0.9.</param>
 /// <param name="ComboBonusMultiplier">Multiplies the combo bonus ((strength + agility + energy) / 2) a combo hit adds; 0 for the original.</param>
-public readonly record struct PvpHit(float DamageMultiplier, float HitChanceMultiplier, float ShieldShare, float ComboBonusMultiplier = 0);
+/// <param name="ArmorDecreaseCut">Taken off the defender's <see cref="Attributes.Stats.ArmorDamageDecrease"/> for this hit (0.1: ten points of percentage less); 0 for the original.</param>
+public readonly record struct PvpHit(float DamageMultiplier, float HitChanceMultiplier, float ShieldShare, float ComboBonusMultiplier = 0, float ArmorDecreaseCut = 0);
 
 /// <summary>
 /// The modifiers of a skill's effect on players; each 0 for the original.

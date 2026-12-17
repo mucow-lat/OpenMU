@@ -14,6 +14,12 @@ using MUnique.OpenMU.PlugIns;
 public abstract class RecoverConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn, ISupportCustomConfiguration<RecoverConsumeHandlerConfiguration>, ISupportDefaultCustomConfiguration
 {
     /// <summary>
+    /// Gets or sets what replaces the recovering of the potions (MuCow), the complex ones included:
+    /// it receives the player and the consumed item, and returns whether it took care of it.
+    /// </summary>
+    public static Func<Player, Item, bool>? RecoverReplacement { get; set; }
+
+    /// <summary>
     /// Gets or sets the configuration.
     /// </summary>
     public RecoverConsumeHandlerConfiguration? Configuration { get; set; }
@@ -33,7 +39,11 @@ public abstract class RecoverConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn, IS
     {
         if (await base.ConsumeItemAsync(player, item, targetItem, fruitUsage).ConfigureAwait(false))
         {
-            await this.RecoverAsync(player, item).ConfigureAwait(false);
+            if (RecoverReplacement?.Invoke(player, item) != true)
+            {
+                await this.RecoverAsync(player, item).ConfigureAwait(false);
+            }
+
             return true;
         }
 
