@@ -120,8 +120,9 @@ public static class AttackableExtensions
         var duelDmgDec = isClassicPvpDuel ? 0.6 : 1;
 
         DamageAttributes attributes = DamageAttributes.Undefined;
-        bool isCriticalHit = Rand.NextRandomBool(attacker.Attributes[Stats.CriticalDamageChance]);
-        bool isExcellentHit = Rand.NextRandomBool(attacker.Attributes[Stats.ExcellentDamageChance]);
+        // mu-cow: the server may limit the chances (HitLimits).
+        bool isCriticalHit = Rand.NextRandomBool(HitLimits.Capped(attacker.Attributes[Stats.CriticalDamageChance], HitLimits.CriticalChance));
+        bool isExcellentHit = Rand.NextRandomBool(HitLimits.Capped(attacker.Attributes[Stats.ExcellentDamageChance], HitLimits.ExcellentChance));
         bool isIgnoringDefense = Rand.NextRandomBool(attacker.Attributes[Stats.DefenseIgnoreChance]);
 
         var defense = 0;
@@ -304,7 +305,7 @@ public static class AttackableExtensions
         }
 
         // The server may make the armor decrease less of a hit between players (PvpModifiers).
-        var armorDecrease = defender.Attributes[Stats.ArmorDamageDecrease];
+        var armorDecrease = HitLimits.Capped(defender.Attributes[Stats.ArmorDamageDecrease], HitLimits.ArmorDecrease);
         if (pvp.ArmorDecreaseCut > 0)
         {
             armorDecrease = Math.Max(0, armorDecrease - pvp.ArmorDecreaseCut);
@@ -441,7 +442,7 @@ public static class AttackableExtensions
                 attributes |= DamageAttributes.Combo;
             }
 
-            bool isDoubleDamage = Rand.NextRandomBool(attacker.Attributes[Stats.DoubleDamageChance]);
+            bool isDoubleDamage = Rand.NextRandomBool(HitLimits.Capped(attacker.Attributes[Stats.DoubleDamageChance], HitLimits.DoubleChance));
             if (isDoubleDamage)
             {
                 dmg *= 2;

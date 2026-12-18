@@ -1836,10 +1836,11 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         {
             var attackableAttacker = attacker is AttackerSurrogate surrogate ? surrogate.Owner : (IAttackable)attacker;
 
-            var reflectPercentage = this.Attributes[Stats.DamageReflection];
+            // mu-cow: the server may limit the share and scale what goes back (HitLimits).
+            var reflectPercentage = HitLimits.Capped(this.Attributes[Stats.DamageReflection], HitLimits.Reflection);
             if (reflectPercentage > 0)
             {
-                var reflectedDamage = hitInfo.TotalDamage * reflectPercentage;
+                var reflectedDamage = hitInfo.TotalDamage * reflectPercentage * (attackableAttacker is Player ? HitLimits.ReflectionToPlayers : HitLimits.ReflectionToMonsters);
                 ReflectDamage((int)reflectedDamage, attackableAttacker);
             }
 
