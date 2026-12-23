@@ -34,7 +34,13 @@ public class RavenAttributeSystem : IAttributeSystem
             { Stats.RavenBonusDamage, player => player.Attributes?[Stats.RavenBonusDamage] ?? 0 },
             { Stats.AttackSpeed, player => player.Attributes?[Stats.RavenAttackSpeed] ?? 0 },
             { Stats.AttackRatePvm, player => player.Attributes?[Stats.RavenAttackRate] ?? 0 },
-            { Stats.AttackRatePvp, player => player.Attributes?[Stats.AttackRatePvp] ?? 0 },
+            {
+                Stats.AttackRatePvp, player =>
+                {
+                    var share = Math.Min(1, PvpAttackRateShare + (PvpAttackRateSharePerLevel * (player.Attributes?[Stats.RavenLevel] ?? 0)));
+                    return (player.Attributes?[Stats.AttackRatePvp] ?? 0) * share;
+                }
+            },
             { Stats.CriticalDamageChance, player => player.Attributes?[Stats.RavenCriticalDamageChance] ?? 0 },
             { Stats.ExcellentDamageChance, player => player.Attributes?[Stats.RavenExcDamageChance] ?? 0 },
             { Stats.DefenseIgnoreChance, player => player.Attributes?[Stats.DefenseIgnoreChance] ?? 0 },
@@ -44,6 +50,16 @@ public class RavenAttributeSystem : IAttributeSystem
         };
 
     private readonly Player _owner;
+
+    /// <summary>
+    /// Gets or sets the share of its lord's attack rate against players the raven has at level 0 (mu-cow).
+    /// </summary>
+    public static float PvpAttackRateShare { get; set; } = 1;
+
+    /// <summary>
+    /// Gets or sets what each level of the raven adds to <see cref="PvpAttackRateShare"/>, up to the whole rate (mu-cow).
+    /// </summary>
+    public static float PvpAttackRateSharePerLevel { get; set; }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="RavenAttributeSystem"/> class.

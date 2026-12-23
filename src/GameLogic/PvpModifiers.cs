@@ -56,6 +56,21 @@ public static class PvpModifiers
     public static Func<Player, IAttackable, SkillEntry?, PvpHitSource, PvpHit>? ForTarget { get; set; }
 
     /// <summary>
+    /// Raised when an attack on a player misses (the defender, the attacker, the hit without damage).
+    /// A miss doesn't go through <see cref="PlugIns.IAttackableGotHitPlugIn"/>, which would start the
+    /// self defense and pause the shield recovery: this is only for who counts hits and misses.
+    /// </summary>
+    public static event Action<Player, IAttacker, HitInfo>? Missed;
+
+    /// <summary>
+    /// Raises <see cref="Missed"/>.
+    /// </summary>
+    /// <param name="defender">The player the attack missed.</param>
+    /// <param name="attacker">The attacker.</param>
+    /// <param name="hitInfo">The hit, without damage.</param>
+    public static void OnMissed(Player defender, IAttacker attacker, HitInfo hitInfo) => Missed?.Invoke(defender, attacker, hitInfo);
+
+    /// <summary>
     /// The power-ups of a buff skill scaled for one target, kept per original array and factor: the
     /// buffs are cast again every minute for hours, and each scaled element listens to its original.
     /// </summary>

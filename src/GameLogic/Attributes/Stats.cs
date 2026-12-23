@@ -383,6 +383,13 @@ public class Stats
     public static AttributeDefinition CriticalDamageBonus { get; } = new(new Guid("33F53519-16F3-44C2-9D36-432C36329C78"), "Critical Damage Bonus", "A bonus value which gets added to the damage calculation when the damage is calculated and critical damage applies.");
 
     /// <summary>
+    /// Gets the critical damage share attribute definition (mu-cow): a summed fraction (0.2 = +20%) of the
+    /// hit's maximum base damage which a critical hit adds, on top of <see cref="CriticalDamageBonus"/>.
+    /// </summary>
+    /// <remarks>Fixed points do nothing on characters with tens of thousands of stat points.</remarks>
+    public static AttributeDefinition CriticalDamageShare { get; } = new(new Guid("6B0E4D51-93A7-4C2E-8F16-D25A7C39E480"), "Critical Damage Share", "A fraction of the maximum base damage which gets added when critical damage applies.");
+
+    /// <summary>
     /// Gets the excellent damage bonus attribute definition.
     /// </summary>
     /// <remarks>Includes ancient set, and socket (lightning) options.</remarks>

@@ -13,4 +13,9 @@ public record struct HitInfo(uint HealthDamage, uint ShieldDamage, DamageAttribu
     /// Gets the total damage.
     /// </summary>
     public readonly uint TotalDamage => this.HealthDamage + this.ShieldDamage;
+
+    /// <summary>
+    /// Gets a value indicating whether the attack missed: one that lands always does some damage.
+    /// </summary>
+    public readonly bool IsMiss => this.HealthDamage == 0 && this.ShieldDamage == 0;
 }

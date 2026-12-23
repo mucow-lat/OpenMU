@@ -167,12 +167,12 @@ public static class AttackableExtensions
             if (isExcellentHit)
             {
                 dmg = (int)((baseMaxDamage * 1.2) + attacker.Attributes[Stats.ExcellentDamageBonus]);
-                dmg += (int)(attacker.Attributes[Stats.CriticalDamageBonus] + attacker.Attributes[Stats.BerserkerMaxPhysDmgBonus]);
+                dmg += (int)(attacker.Attributes[Stats.CriticalDamageBonus] + (baseMaxDamage * attacker.Attributes[Stats.CriticalDamageShare]) + attacker.Attributes[Stats.BerserkerMaxPhysDmgBonus]);
                 attributes |= DamageAttributes.Excellent;
             }
             else if (isCriticalHit)
             {
-                dmg = baseMaxDamage + (int)(attacker.Attributes[Stats.CriticalDamageBonus] + attacker.Attributes[Stats.BerserkerMaxPhysDmgBonus]);
+                dmg = baseMaxDamage + (int)(attacker.Attributes[Stats.CriticalDamageBonus] + (baseMaxDamage * attacker.Attributes[Stats.CriticalDamageShare]) + attacker.Attributes[Stats.BerserkerMaxPhysDmgBonus]);
                 attributes |= DamageAttributes.Critical;
             }
             else
@@ -249,7 +249,7 @@ public static class AttackableExtensions
             {
                 absorbed = measure ? AbsorbedOf(baseMaxDamage * duelDmgDec) : 0;
                 dmg = (int)((baseMaxDamage * duelDmgDec) - defense);
-                dmg += (int)attacker.Attributes[Stats.CriticalDamageBonus];
+                dmg += (int)(attacker.Attributes[Stats.CriticalDamageBonus] + (baseMaxDamage * attacker.Attributes[Stats.CriticalDamageShare]));
                 attributes |= DamageAttributes.Critical;
             }
             else
@@ -643,6 +643,12 @@ public static class AttackableExtensions
             return false;
         }
 
+        if (hitInfo.Value.IsMiss)
+        {
+            // mu-cow: a missed attack neither freezes, slows, poisons nor pushes, as in the original.
+            return false;
+        }
+
         if (hitInfo.Value.SkillEntry is { } hitSkillEntry)
         {
             skillEntry = hitSkillEntry;
@@ -668,7 +674,11 @@ public static class AttackableExtensions
         {
             // power-up is the wrong term here... it's more like a power-down ;-)
             await target.ApplyMagicEffectAsync(attacker, skillEntry, hitInfo).ConfigureAwait(false);
-            applied = true;
+
+            // mu-cow: only when it went in. The effect has a chance of its own (the PvP modifiers scale
+            // Ice Arrow's on players), and telling the clients "applied" on a failed roll drew the ice
+            // on a target that walked on.
+            applied = target.MagicEffectList.ContainsEffect(effectDefinition.Number);
         }
 
         if (modifier == Stats.LightningResistance && !skipModifier)
@@ -701,6 +711,12 @@ public static class AttackableExtensions
         {
             // The attack was blocked (e.g. safezone or another attack restriction),
             // so no elemental effect may be applied.
+            return false;
+        }
+
+        if (hitInfo.Value.IsMiss)
+        {
+            // mu-cow: a missed attack neither freezes, slows, poisons nor pushes, as in the original.
             return false;
         }
 
@@ -1026,7 +1042,10 @@ public static class AttackableExtensions
     {
         float defenseRate;
         float attackRate;
-        if ((defender is Player || defender.IsPvpTarget()) && attacker is Player)
+        // mu-cow: the Dark Raven hits players with its lord's rate (RavenAttributeSystem), as the defense
+        // below already takes it for a player. Its own rate (1000 + 16 per level) is nothing against the
+        // defense rate of a character with resets: it only missed.
+        if ((defender is Player || defender.IsPvpTarget()) && attacker is Player or AttackerSurrogate)
         {
             defenseRate = defender.Attributes[Stats.DefenseRatePvp];
             attackRate = attacker.Attributes[Stats.AttackRatePvp];

@@ -67,6 +67,16 @@ public sealed class DuelRoom : AsyncDisposable
     private int _maximumSpectators;
 
     /// <summary>
+    /// MuWeb: the longest the countdown waits for a duelist's client to finish loading the arena. A web
+    /// client takes seconds to load a map, and the server put the duelist on it long before: a slow
+    /// computer still showed its loading screen while the other one already walked up and hit it.
+    /// </summary>
+    private static readonly TimeSpan LoadWait = TimeSpan.FromSeconds(20);
+
+    /// <summary>MuWeb: the duelists whose client said it finished loading the arena.</summary>
+    private readonly HashSet<Player> _loaded = new();
+
+    /// <summary>
     /// Gets or sets what is called when a duel ended with a result (winner, loser), e.g. for a plugin
     /// that counts duels; null for nothing.
     /// </summary>
@@ -200,6 +210,39 @@ public sealed class DuelRoom : AsyncDisposable
     }
 
     /// <summary>
+    /// MuWeb: a duelist's client finished loading the arena (its loading screen is down).
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <returns><c>true</c>, if it is one of the duelists.</returns>
+    public bool ClientLoaded(Player player)
+    {
+        if (!this.IsDuelist(player))
+        {
+            return false;
+        }
+
+        lock (this._loaded)
+        {
+            this._loaded.Add(player);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// MuWeb: whether the duelist's client said it finished loading the arena.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <returns><c>true</c>, if it did.</returns>
+    public bool HasLoaded(Player player)
+    {
+        lock (this._loaded)
+        {
+            return this._loaded.Contains(player);
+        }
+    }
+
+    /// <summary>
     /// Removes the spectator from the room.
     /// </summary>
     /// <param name="spectator">The spectator which should be removed.</param>
@@ -254,6 +297,19 @@ public sealed class DuelRoom : AsyncDisposable
 
             cancellationToken.ThrowIfCancellationRequested();
             this.State = DuelState.DuelAccepted;
+
+            // MuWeb: the countdown starts once both clients show the arena (or after LoadWait, for a
+            // client that never says so: a hidden tab, an old version).
+            var waitUntil = DateTime.UtcNow + LoadWait;
+            while ((!this.HasLoaded(this.Requester) || !this.HasLoaded(this.Opponent)) && DateTime.UtcNow < waitUntil)
+            {
+                await Task.Delay(250, cancellationToken).ConfigureAwait(false);
+            }
+
+            // Both begin without the effects a death takes away, as the original (ClearAllEffect when
+            // it moves them to the arena): nobody brings buffs from outside into the duel.
+            await this.Requester.MagicEffectList.ClearEffectsAfterDeathAsync().ConfigureAwait(false);
+            await this.Opponent.MagicEffectList.ClearEffectsAfterDeathAsync().ConfigureAwait(false);
 
             for (int i = 5; i > 0; i--)
             {

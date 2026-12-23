@@ -49,6 +49,9 @@ internal sealed class PlayerMapTransitions
     /// <param name="teleportSkill">The teleport skill.</param>
     public async Task TeleportAsync(Point target, Skill teleportSkill)
     {
+        const int TeleportVanishDelay = 100;
+        const int TeleportArrivalDelay = 200;
+
         var player = this._player;
         if (!player.IsAlive)
         {
@@ -68,11 +71,14 @@ internal sealed class PlayerMapTransitions
 
             await player.ForEachWorldObserverAsync<IShowSkillAnimationPlugIn>(p => p.ShowSkillAnimationAsync(player, player, teleportSkill, true), true).ConfigureAwait(false);
 
-            await Task.Delay(300).ConfigureAwait(false);
+            // The teleporting player can't be hit. The original holds it for about 0.1 to 0.2 s
+            // (gObjTeleportMagicUse: Teleport = 1, back to 0 once 100 ms passed); here it was 1.8 s
+            // (300 + 1500 ms), so a wizard teleporting every 3 s was out of reach most of the fight.
+            await Task.Delay(TeleportVanishDelay).ConfigureAwait(false);
 
             await player.ForEachWorldObserverAsync<IObjectsOutOfScopePlugIn>(p => p.ObjectsOutOfScopeAsync(player.GetAsEnumerable()), false).ConfigureAwait(false);
 
-            await Task.Delay(1500).ConfigureAwait(false);
+            await Task.Delay(TeleportArrivalDelay).ConfigureAwait(false);
 
             if (player.IsAlive)
             {

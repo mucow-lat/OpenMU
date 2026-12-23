@@ -21,6 +21,7 @@ public class ItemPriceCalculator
     private const long MaximumPrice = 3_000_000_000;
     private const float DestroyedPetPenalty = 2.0f;
     private const float DestroyedItemPenalty = 1.4f;
+    private const int MaximumPricedOptionLevel = 4;
 
     /// <summary>
     /// The drop level increase of excellent items, for the price calculation.
@@ -308,7 +309,9 @@ public class ItemPriceCalculator
 
         if (modifiers.HasFlag(ItemPriceModifiers.Option))
         {
-            var optionLevel = item.ItemOptions.FirstOrDefault(o => o.ItemOption?.OptionType == ItemOptionTypes.Option)?.Level ?? 0;
+            // The price grows up to the fourth level (+16), the highest of the original game: a server
+            // with more levels would double the price with each one.
+            var optionLevel = Math.Min(MaximumPricedOptionLevel, item.ItemOptions.FirstOrDefault(o => o.ItemOption?.OptionType == ItemOptionTypes.Option)?.Level ?? 0);
             switch (optionLevel)
             {
                 case 0:

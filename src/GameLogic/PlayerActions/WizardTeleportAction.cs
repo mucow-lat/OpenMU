@@ -42,6 +42,10 @@ public class WizardTeleportAction
             && player.IsInRange(target, skill.Range)
             && CanPlayerBeTeleported(player)
             && !IsTeleportPreventedByPlugIns(player, target)
+
+            // The skill's pace is the server's to keep, as for every other skill (IAttackSpeedCheckPlugIn):
+            // Teleport came in by its own packet and skipped it, so only the client waited between two.
+            && await player.IsAttackAllowedAsync(skill).ConfigureAwait(false)
             && await player.TryConsumeForSkillAsync(skillEntry).ConfigureAwait(false))
         {
             _ = Task.Run(() => player.TeleportAsync(target, skill));

@@ -872,6 +872,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
                 await observer.InvokeViewPlugInAsync<IShowHitPlugIn>(p => p.ShowHitAsync(this, hitInfo)).ConfigureAwait(false);
             }
 
+            PvpModifiers.OnMissed(this, attacker, hitInfo);
             return hitInfo;
         }
 
@@ -1995,6 +1996,11 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             && duelRoom.GetSpawnGate(duelPartner) is { } partnerSpawnGate)
         {
             duelPartner.IsAlive = false; // Avoid ending the duel...
+
+            // The winner of the round loses what the dead one lost by dying, as the original does
+            // (ClearAllEffect on both): keeping it, he began every next round with his Swell Life
+            // on and full health, the other without it.
+            await duelPartner.MagicEffectList.ClearEffectsAfterDeathAsync().ConfigureAwait(false);
             duelPartner.SetReclaimableAttributesToMaximum();
             await duelPartner.RespawnAtAsync(partnerSpawnGate).ConfigureAwait(false);
         }

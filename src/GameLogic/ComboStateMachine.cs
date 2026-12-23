@@ -16,7 +16,7 @@ public sealed class ComboStateMachine : StateMachine
     private static readonly ConcurrentDictionary<SkillComboDefinition, (ComboState Inital, ComboState Final)> StateCache = new();
 
     private readonly TimeSpan _maximumCompletionTime;
-    private DateTime _lastStartedCombo;
+    private DateTime _lastStep;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ComboStateMachine"/> class.
@@ -62,25 +62,32 @@ public sealed class ComboStateMachine : StateMachine
     /// <returns><see langword="true"/>, if the combo completed; otherwise, <see langword="false"/>.</returns>
     public async ValueTask<bool> RegisterSkillAsync(Skill skill)
     {
-        if (DateTime.UtcNow - this._lastStartedCombo > this._maximumCompletionTime)
+        // mu-cow: the time runs from the last step, not from the first one, as the original
+        // (CComboSkill::CheckCombo gives 3 s again at each step).
+        if (DateTime.UtcNow - this._lastStep > this._maximumCompletionTime)
         {
             // If it took to long, reset to initial state.
             await this.TryAdvanceToAsync(this.InitialState).ConfigureAwait(false);
         }
 
-        var nextPossibleSkillState = this.CurrentState?.PossibleTransitions?.OfType<ComboState>().FirstOrDefault(t => t.RequiredSkill == skill.GetBaseSkill());
+        var baseSkill = skill.GetBaseSkill();
+        var nextPossibleSkillState = this.CurrentState?.PossibleTransitions?.OfType<ComboState>().FirstOrDefault(t => t.RequiredSkill == baseSkill);
         if (nextPossibleSkillState is null)
         {
             // If it's the wrong skill, reset to initial state.
             await this.TryAdvanceToAsync(this.InitialState).ConfigureAwait(false);
-            return false;
+
+            // mu-cow: a first step's skill always starts a new combo, as the original does. OpenMU only
+            // reset: a second Cyclone left the combo at nothing, so Cyclone, Cyclone, Death Stab,
+            // Twisting Slash was no combo and it worked only when Cyclone went an odd number of times.
+            nextPossibleSkillState = this.InitialState.PossibleTransitions?.OfType<ComboState>().FirstOrDefault(t => t.RequiredSkill == baseSkill);
+            if (nextPossibleSkillState is null)
+            {
+                return false;
+            }
         }
 
-        if (this.CurrentState == this.InitialState)
-        {
-            this._lastStartedCombo = DateTime.UtcNow;
-        }
-
+        this._lastStep = DateTime.UtcNow;
         await this.TryAdvanceToAsync(nextPossibleSkillState).ConfigureAwait(false);
 
         var canComplete = this.CurrentState?.PossibleTransitions?.Contains(this.FinalState) ?? false;

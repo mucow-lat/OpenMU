@@ -298,6 +298,13 @@ public class ItemPowerUpFactory : IItemPowerUpFactory
         }
     }
 
+    /// <summary>
+    /// Gets or sets what an option's target attribute stands for, where this class recognizes an
+    /// option by it. A server which points an option to an attribute of its own (to count its points)
+    /// gives back the attribute the option had.
+    /// </summary>
+    public static Func<AttributeDefinition?, AttributeDefinition?> OptionTarget { get; set; } = attribute => attribute;
+
     private IEnumerable<PowerUpWrapper> GetPowerUpsOfItemOptions(Item item, AttributeSystem attributeHolder)
     {
         var options = item.ItemOptions;
@@ -317,7 +324,7 @@ public class ItemPowerUpFactory : IItemPowerUpFactory
 
             if (item.ItemSlot == InventoryConstants.RightHandSlot
                 && option.OptionType == ItemOptionTypes.Option
-                && option.PowerUpDefinition?.TargetAttribute == Stats.WizardryBaseDmg)
+                && OptionTarget(option.PowerUpDefinition?.TargetAttribute) == Stats.WizardryBaseDmg)
             {
                 // For a RH-wielded staff (MG), its wizardry item option doesn't count (but the others do!)
                 continue;
@@ -352,7 +359,7 @@ public class ItemPowerUpFactory : IItemPowerUpFactory
             if (option.OptionType == ItemOptionTypes.Excellent)
             {
                 if (item.ItemSlot == InventoryConstants.PendantSlot
-                    && option.PowerUpDefinition?.TargetAttribute == Stats.PhysicalBaseDmg)
+                    && OptionTarget(option.PowerUpDefinition?.TargetAttribute) == Stats.PhysicalBaseDmg)
                 {
                     // Pendant options are not subject to double wield averaging
                     aggregateType = AggregateType.AddFinal;

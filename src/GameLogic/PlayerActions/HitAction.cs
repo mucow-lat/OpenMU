@@ -52,7 +52,7 @@ public class HitAction
         }
 
         if (player.Attributes?[Stats.TransformationSkin] is { } skin and not 0
-            && await this.ApplySkinnedMonstersSkillAsync(player, target, (short)skin).ConfigureAwait(false) is var (skill, effectApplied))
+            && await this.ApplySkinnedMonstersSkillAsync(player, target, (short)skin, hitInfo).ConfigureAwait(false) is var (skill, effectApplied))
         {
             await player.ForEachWorldObserverAsync<IShowSkillAnimationPlugIn>(p => p.ShowSkillAnimationAsync(player, target, skill, effectApplied), true).ConfigureAwait(false);
             return;
@@ -61,13 +61,19 @@ public class HitAction
         await player.ForEachWorldObserverAsync<IShowAnimationPlugIn>(p => p.ShowAnimationAsync(player, attackAnimation, target, lookingDirection), false).ConfigureAwait(false);
     }
 
-    private async ValueTask<(Skill Skill, bool EffectApplied)?> ApplySkinnedMonstersSkillAsync(Player player, IAttackable target, short skin)
+    private async ValueTask<(Skill Skill, bool EffectApplied)?> ApplySkinnedMonstersSkillAsync(Player player, IAttackable target, short skin, HitInfo? hitInfo)
     {
         var effectApplied = false;
         if (player.GameContext.Configuration.Monsters.FirstOrDefault(m => m.Number == skin)?.AttackSkill
             is not { ElementalModifierTarget: not null } skill)
         {
             return null;
+        }
+
+        if (hitInfo is not { IsMiss: false })
+        {
+            // mu-cow: a blocked or missed attack has no effect.
+            return (skill, effectApplied);
         }
 
         var modifier = skill.ElementalModifierTarget!;
