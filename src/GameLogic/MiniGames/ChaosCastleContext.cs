@@ -163,8 +163,12 @@ public sealed class ChaosCastleContext : MiniGameContext
                 break;
             default:
                 // no action required
-                break;
+                return;
         }
+
+        // MuCow: the clients learn about the falling floor before the terrain changes and the players on it
+        // die. It was only sent with the next tick of the event loop, up to a second after the deaths.
+        await this.UpdateStateForAllAsync().ConfigureAwait(false);
     }
 
     /// <inheritdoc />

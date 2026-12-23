@@ -188,6 +188,9 @@ public class GuildServer : IGuildServer
                     return;
                 }
 
+                // The character may have been a member of another guild which this context loaded.
+                await guild.DatabaseContext.ForgetMembersOfOtherGuildsAsync(guild.Guild).ConfigureAwait(false);
+
                 var guildMember = guild.DatabaseContext.CreateNew<GuildMember>();
                 guildMember.Id = characterId;
                 guildMember.Status = role;
@@ -414,6 +417,7 @@ public class GuildServer : IGuildServer
                 return AllianceCreationResult.GuildNotFoundInTargetContext;
             }
 
+            await targetContainer.DatabaseContext.ForgetMembersOfOtherGuildsAsync(targetContainer.Guild).ConfigureAwait(false);
             targetContainer.Guild.AllianceGuild = masterGuildInTargetContext;
             await targetContainer.DatabaseContext.SaveChangesAsync().ConfigureAwait(false);
         }
@@ -559,6 +563,8 @@ public class GuildServer : IGuildServer
                     return false;
                 }
 
+                await guildContainerA.DatabaseContext.ForgetMembersOfOtherGuildsAsync(guildContainerA.Guild).ConfigureAwait(false);
+                await guildContainerB.DatabaseContext.ForgetMembersOfOtherGuildsAsync(guildContainerB.Guild).ConfigureAwait(false);
                 guildContainerA.Guild.Hostility = guildBInContainerA;
                 guildContainerB.Guild.Hostility = guildAInContainerB;
             }
@@ -865,36 +871,59 @@ public class GuildServer : IGuildServer
             return existingContainer;
         }
 
-        var context = this._persistenceContextProvider.CreateNewGuildContext();
-        var guildinfo = await context.GetByIdAsync<Guild>(guildId).ConfigureAwait(false);
-        if (guildinfo is null)
+        var guild = await this.LoadGuildContainerAsync(guildId).ConfigureAwait(false);
+        if (guild is null)
         {
             this._logger.LogWarning("GuildMemberEnter: Guild {0} not found", guildId);
-            context.Dispose();
             return null;
         }
 
-        var guild = this.CreateGuildContainer(guildinfo, context);
-        await guild.LoadMemberNamesAsync().ConfigureAwait(false);
-
-        if (guildinfo.AllianceGuild is { } allianceMaster)
+        if (guild.Guild.AllianceGuild is { } allianceMaster)
         {
             var allianceMasterId = allianceMaster.GetId();
-            var allianceGuilds = await context.GetAlliancesAsync(allianceMasterId).ConfigureAwait(false);
-            foreach (var allianceGuild in allianceGuilds)
+
+            // The other guilds of the alliance are just looked up here. Each one is loaded by its own
+            // context: objects which two contexts track at once are saved by both of them, so a member
+            // who left one guild got deleted a second time by the context of another one.
+            IReadOnlyList<Guid> allianceGuildIds;
+            using (var lookupContext = this._persistenceContextProvider.CreateNewGuildContext())
             {
-                if (!this._guildIdMapping.ContainsKey(allianceGuild.GetId()))
+                var allianceGuilds = await lookupContext.GetAlliancesAsync(allianceMasterId).ConfigureAwait(false);
+                allianceGuildIds = allianceGuilds.Select(allianceGuild => allianceGuild.GetId()).ToList();
+            }
+
+            foreach (var allianceGuildId in allianceGuildIds)
+            {
+                if (!this._guildIdMapping.ContainsKey(allianceGuildId))
                 {
-                    var allyContext = this._persistenceContextProvider.CreateNewGuildContext();
-                    allyContext.Attach(allianceGuild);
-                    var allyGuild = this.CreateGuildContainer(allianceGuild, allyContext);
-                    await allyGuild.LoadMemberNamesAsync().ConfigureAwait(false);
+                    await this.LoadGuildContainerAsync(allianceGuildId).ConfigureAwait(false);
                 }
             }
 
             this._fullyLoadedAllianceIds.TryAdd(allianceMasterId, 0);
         }
 
+        return guild;
+    }
+
+    /// <summary>
+    /// Loads a guild with a context of its own, which tracks the members of this guild only.
+    /// </summary>
+    /// <param name="guildId">The persistent id of the guild.</param>
+    /// <returns>The container of the guild; <see langword="null"/>, if the guild doesn't exist.</returns>
+    private async ValueTask<GuildContainer?> LoadGuildContainerAsync(Guid guildId)
+    {
+        var context = this._persistenceContextProvider.CreateNewGuildContext();
+        var guildinfo = await context.GetByIdAsync<Guild>(guildId).ConfigureAwait(false);
+        if (guildinfo is null)
+        {
+            context.Dispose();
+            return null;
+        }
+
+        await context.ForgetMembersOfOtherGuildsAsync(guildinfo).ConfigureAwait(false);
+        var guild = this.CreateGuildContainer(guildinfo, context);
+        await guild.LoadMemberNamesAsync().ConfigureAwait(false);
         return guild;
     }
 
