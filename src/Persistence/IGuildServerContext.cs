@@ -63,6 +63,16 @@ public interface IGuildServerContext : IContext
     ValueTask<IReadOnlyList<DataModel.Entities.Guild>> GetAlliancesAsync(Guid guildId);
 
     /// <summary>
+    /// Makes this context forget the members of all guilds other than the given one.
+    /// Loading a guild also loads the guilds it refers to, its alliance master and its hostile guild,
+    /// with their members. Those members belong to the contexts of their own guilds, which add and
+    /// delete them: a copy kept here gets stale, and then it blocks the character from joining this
+    /// guild (a guild member has the id of its character) or is saved as a deletion of a row which is gone.
+    /// </summary>
+    /// <param name="guild">The guild of this context, whose members are kept.</param>
+    ValueTask ForgetMembersOfOtherGuildsAsync(DataModel.Entities.Guild guild);
+
+    /// <summary>
     /// Gets a page of guilds, ordered by name, without loading the whole guild table into memory.
     /// </summary>
     /// <param name="skip">The number of guilds to skip.</param>
