@@ -99,6 +99,20 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
     public bool OwnersOnly { get; init; }
 
     /// <summary>
+    /// Gets how long <see cref="OwnersOnly"/> lasts; <c>null</c> for as long as the item lies on the ground
+    /// (MuCow, 2026-12-23: a boss' reward its owner forgot was lost when it vanished; after this time
+    /// anybody can take it).
+    /// </summary>
+    public TimeSpan? OwnersOnlyFor { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether only the owners can pick the item up right now.
+    /// </summary>
+    public bool IsOwnersOnly =>
+        this.OwnersOnly
+        && (this.OwnersOnlyFor is not { } duration || DateTime.UtcNow < this._dropTimestamp.Add(duration));
+
+    /// <summary>
     /// Gets a value indicating whether this drop waits <see cref="SettleTime"/> before it can be picked up
     /// although it is neither excellent nor ancient (MuCow: the bosses' drops, like Red Dragon's jewels).
     /// </summary>
@@ -131,7 +145,7 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
     public async ValueTask<(bool Success, Item? StackTarget)> TryPickUpByAsync(Player player)
     {
         Item? stackTarget = null;
-        if (!this._availableToPick || this.IsSettling || (this.OwnersOnly && !this.IsPlayerAnOwner(player)))
+        if (!this._availableToPick || this.IsSettling || (this.IsOwnersOnly && !this.IsPlayerAnOwner(player)))
         {
             return (false, stackTarget);
         }

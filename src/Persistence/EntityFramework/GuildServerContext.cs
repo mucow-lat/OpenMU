@@ -107,6 +107,32 @@ internal class GuildServerContext : CachingEntityFrameworkContext, IGuildServerC
     }
 
     /// <inheritdoc/>
+    public async ValueTask ForgetMembersOfOtherGuildsAsync(DataModel.Entities.Guild guild)
+    {
+        using var l = await this.LockAsync(default).ConfigureAwait(false);
+        var guildId = guild.GetId();
+        var otherGuilds = this.Context.ChangeTracker.Entries<Guild>()
+            .Where(entry => entry.Entity.Id != guildId)
+            .Select(entry => entry.Entity)
+            .ToList();
+        var otherMembers = this.Context.ChangeTracker.Entries<GuildMember>()
+            .Where(entry => entry.Entity.GuildId != guildId)
+            .ToList();
+
+        // The members are detached before the collections are cleared: a tracked member which leaves
+        // the collection of its guild counts as an orphan and would be deleted with the next save.
+        foreach (var member in otherMembers)
+        {
+            member.State = EntityState.Detached;
+        }
+
+        foreach (var otherGuild in otherGuilds)
+        {
+            otherGuild.RawMembers.Clear();
+        }
+    }
+
+    /// <inheritdoc/>
     public async ValueTask<IReadOnlyList<DataModel.Entities.Guild>> GetGuildsOrderedByNameAsync(int skip, int count, CancellationToken cancellationToken = default)
     {
         return await this.Context.Set<Guild>()
