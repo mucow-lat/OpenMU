@@ -464,6 +464,16 @@ public static class AttackableExtensions
             scale *= pvp.DamageMultiplier;
         }
 
+        // MuCow: the hit squeezed towards a normal one for this defender (PvpModifiers): the damage
+        // comes from the stats and what it meets from the gear, so the same hit empties one player and
+        // doesn't scratch another, while their potions fill the same share of both.
+        if (pvp.NormalHit > 0 && dmg > 0)
+        {
+            var squeezed = pvp.NormalHit * MathF.Pow(dmg / pvp.NormalHit, Math.Clamp(pvp.Squeeze, 0f, 1f));
+            scale *= squeezed / dmg;
+            dmg = Math.Max(1, (int)squeezed);
+        }
+
         // MuCow: the server's factors of the fights against monsters (PvmModifiers), at the end as the
         // ones between players: what a player (their pet, their summon) does to a monster, and what a
         // monster does to a player.

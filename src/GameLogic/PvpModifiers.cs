@@ -121,7 +121,9 @@ public enum PvpHitSource
 /// <param name="ShieldShare">The share of the damage the defender's shield (SD) takes; OpenMU's is 0.9.</param>
 /// <param name="ComboBonusMultiplier">Multiplies the combo bonus ((strength + agility + energy) / 2) a combo hit adds; 0 for the original.</param>
 /// <param name="ArmorDecreaseCut">Taken off the defender's <see cref="Attributes.Stats.ArmorDamageDecrease"/> for this hit (0.1: ten points of percentage less); 0 for the original.</param>
-public readonly record struct PvpHit(float DamageMultiplier, float HitChanceMultiplier, float ShieldShare, float ComboBonusMultiplier = 0, float ArmorDecreaseCut = 0);
+/// <param name="NormalHit">The damage of a normal hit on this defender; with it, the final damage is squeezed towards it: normal x (damage / normal) ^ <paramref name="Squeeze"/>. 0 for the original.</param>
+/// <param name="Squeeze">The exponent of the squeeze towards <paramref name="NormalHit"/>: 1 leaves the hit as it is, 0.5 halves the gap (four times the normal hit does twice), 0 makes every hit the normal one.</param>
+public readonly record struct PvpHit(float DamageMultiplier, float HitChanceMultiplier, float ShieldShare, float ComboBonusMultiplier = 0, float ArmorDecreaseCut = 0, float NormalHit = 0, float Squeeze = 1);
 
 /// <summary>
 /// The modifiers of a skill's effect on players; each 0 for the original.
