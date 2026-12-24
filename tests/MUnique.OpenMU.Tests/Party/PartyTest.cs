@@ -8,8 +8,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using MUnique.OpenMU.DataModel.Configuration;
 using MUnique.OpenMU.GameLogic;
+using MUnique.OpenMU.GameLogic.GuildWar;
 using MUnique.OpenMU.GameLogic.MuHelper;
 using MUnique.OpenMU.GameLogic.PlayerActions.Party;
+using MUnique.OpenMU.GameLogic.PlayerActions.Trade;
 using MUnique.OpenMU.GameLogic.Views.Party;
 using MUnique.OpenMU.GameServer;
 using MUnique.OpenMU.Interfaces;
@@ -36,6 +38,79 @@ public class PartyTest
         await party.AddAsync(partyMember).ConfigureAwait(false);
 
         Assert.That(party.PartyList, Contains.Item(partyMember));
+    }
+
+    /// <summary>
+    /// Tests that a player who left the game isn't added: it would keep a slot without a name.
+    /// </summary>
+    [Test]
+    public async ValueTask PartyMemberAddAfterLeavingGameFailsAsync()
+    {
+        var party = await this.CreatePartyWithMembersAsync(2).ConfigureAwait(false);
+        var leaver = await this.CreatePartyMemberAsync().ConfigureAwait(false);
+        await leaver.SetSelectedCharacterAsync(null).ConfigureAwait(false);
+
+        Assert.That(await party.AddAsync(leaver).ConfigureAwait(false), Is.False);
+        Assert.That(party.PartyList, Has.Count.EqualTo(2));
+        Assert.That(leaver.Party, Is.Null);
+    }
+
+    /// <summary>
+    /// Tests that accepting the request of a player who left the game in the meantime creates no party.
+    /// </summary>
+    [Test]
+    public async ValueTask PartyResponseAcceptAfterRequesterLeftAsync()
+    {
+        var player = await this.CreatePartyMemberAsync().ConfigureAwait(false);
+        var requester = await this.CreatePartyMemberAsync().ConfigureAwait(false);
+        player.LastPartyRequester = requester;
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.PartyRequest).ConfigureAwait(false);
+        await requester.SetSelectedCharacterAsync(null).ConfigureAwait(false);
+
+        await new PartyResponseAction().HandleResponseAsync(player, true).ConfigureAwait(false);
+
+        Assert.That(player.Party, Is.Null);
+        Assert.That(requester.Party, Is.Null);
+        Assert.That(player.LastPartyRequester, Is.Null);
+        Assert.That(player.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld));
+    }
+
+    /// <summary>
+    /// Tests that a player who leaves the game ends its unanswered trade request, so that the other one
+    /// isn't busy anymore.
+    /// </summary>
+    /// <param name="requesterLeaves">Whether the one who asked leaves, or the one who was asked.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async ValueTask LeavingGameCancelsTradeRequestAsync(bool requesterLeaves)
+    {
+        var requester = await this.CreatePartyMemberAsync().ConfigureAwait(false);
+        var partner = await this.CreatePartyMemberAsync().ConfigureAwait(false);
+        Assert.That(await new TradeRequestAction().RequestTradeAsync(requester, partner).ConfigureAwait(false), Is.True);
+        var (leaver, other) = requesterLeaves ? (requester, partner) : (partner, requester);
+
+        await leaver.RemoveFromGameAsync().ConfigureAwait(false);
+
+        Assert.That(other.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld));
+        Assert.That(other.TradingPartner, Is.Null);
+    }
+
+    /// <summary>
+    /// Tests that a player who leaves the game ends its unanswered guild war request.
+    /// </summary>
+    [Test]
+    public async ValueTask LeavingGameCancelsGuildWarRequestAsync()
+    {
+        var requester = await this.CreatePartyMemberAsync().ConfigureAwait(false);
+        var target = await this.CreatePartyMemberAsync().ConfigureAwait(false);
+        var score = new GuildWarScore { FirstGuildName = "A", SecondGuildName = "B" };
+        target.GuildWarContext = new GuildWarContext(GuildWarType.Normal, score, GuildWarTeam.First, requester);
+        requester.GuildWarContext = new GuildWarContext(GuildWarType.Normal, score, GuildWarTeam.Second, null);
+
+        await target.RemoveFromGameAsync().ConfigureAwait(false);
+
+        Assert.That(target.GuildWarContext, Is.Null);
+        Assert.That(requester.GuildWarContext, Is.Null);
     }
 
     /// <summary>

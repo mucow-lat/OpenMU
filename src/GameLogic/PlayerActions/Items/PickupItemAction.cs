@@ -245,6 +245,12 @@ public class PickupItemAction
         {
             await player.OnPickedUpItemAsync(droppedItem).ConfigureAwait(false);
         }
+        else if (slot is null && result.StackTarget is null)
+        {
+            // Checked after trying: an item which stacks onto another needs no free slot. The client
+            // only gets a generic failure, so the player is told the reason here.
+            return await RejectAsync(player, droppedItem, nameof(PlayerMessage.InventoryFull)).ConfigureAwait(false);
+        }
         else
         {
             LogRefusal(player, droppedItem, result.StackTarget is null ? "already picked up, not an owner yet or no free inventory space" : "could not be stacked");

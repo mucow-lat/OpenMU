@@ -22,6 +22,7 @@ using MUnique.OpenMU.GameLogic.PlayerActions.Trade;
 using MUnique.OpenMU.GameLogic.PlugIns;
 using MUnique.OpenMU.GameLogic.Views;
 using MUnique.OpenMU.GameLogic.Views.Character;
+using MUnique.OpenMU.GameLogic.Views.Duel;
 using MUnique.OpenMU.GameLogic.Views.Guild;
 using MUnique.OpenMU.GameLogic.Views.Inventory;
 using MUnique.OpenMU.GameLogic.Views.MuHelper;
@@ -1420,6 +1421,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// </summary>
     public async ValueTask RemoveFromGameAsync()
     {
+        await this.CancelPendingRequestsAsync().ConfigureAwait(false);
+
         if (this.Party is { } party)
         {
             await party.LeaveTemporarilyAsync(this).ConfigureAwait(false);
@@ -1439,6 +1442,13 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         this.OpenedNpc = null;
 
         await this.SetSelectedCharacterAsync(null).ConfigureAwait(false);
+
+        if (this.Party is { } lateParty)
+        {
+            // Joined while leaving, e.g. by an automatically accepted invitation. Without a character
+            // it would keep a slot without a name.
+            await lateParty.KickMySelfAsync(this).ConfigureAwait(false);
+        }
 
         // The client may stop to report that it's alive when it leaves the world, see ReportAlive.
         Interlocked.Exchange(ref this._lastAliveReportTicks, 0);
@@ -2663,9 +2673,48 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         await this.DecreaseItemDurabilityAsync(weapon, decrement).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Ends the requests between this player, who leaves the game, and others. Otherwise the other one
+    /// would keep waiting for an answer which never comes: busy with a trade, in a duel (whose room stays
+    /// taken) or in a guild war which never began.
+    /// </summary>
+    private async ValueTask CancelPendingRequestsAsync()
+    {
+        try
+        {
+            await this.CloseTradeIfNeededAsync().ConfigureAwait(false);
+
+            if (this.DuelRoom is { State: DuelState.DuelRequested } duelRoom && duelRoom.IsDuelist(this))
+            {
+                await duelRoom.ResetAndDisposeAsync(DuelStartResult.Refused).ConfigureAwait(false);
+            }
+
+            if (this.GuildWarContext is { State: GuildWarState.Requested } guildWarContext)
+            {
+                // Without the context of the requester, a later answer of the other side starts no war.
+                this.GuildWarContext = null;
+                if (guildWarContext.Requester is { GuildWarContext.State: GuildWarState.Requested } requester)
+                {
+                    requester.GuildWarContext = null;
+                }
+            }
+
+            // This object may come back with another character, which has nothing to answer.
+            this.LastPartyRequester = null;
+            this.LastGuildRequester = null;
+            this.PendingAllianceRequest = default;
+        }
+        catch (Exception ex)
+        {
+            // Must not keep the player from leaving the game.
+            this.Logger.LogError(ex, "Error while cancelling the pending requests of player {Player}.", this);
+        }
+    }
+
     private async ValueTask CloseTradeIfNeededAsync()
     {
-        if (this.PlayerState.CurrentState == GameLogic.PlayerState.TradeButtonPressed
+        if (this.PlayerState.CurrentState == GameLogic.PlayerState.TradeRequested
+            || this.PlayerState.CurrentState == GameLogic.PlayerState.TradeButtonPressed
             || this.PlayerState.CurrentState == GameLogic.PlayerState.TradeOpened)
         {
             var cancelAction = new TradeCancelAction();

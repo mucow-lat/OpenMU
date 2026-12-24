@@ -37,8 +37,10 @@ public class PartyResponseAction
             return;
         }
 
-        if (player.Party != null)
+        if (player.Party != null
+            || player.LastPartyRequester is Player { SelectedCharacter: null })
         {
+            // Already in a party, or the requester left the game in the meantime.
             player.LastPartyRequester = null;
             return;
         }

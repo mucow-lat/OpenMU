@@ -513,6 +513,20 @@ public sealed class DuelRoom : AsyncDisposable
         var players = this.AllPlayers
             .Where(p => p.CurrentMap?.MapId == duelArenaMapNumber);
 
+        // What the duel left on the duelists ends with it: a poison cast in the last second kept hitting
+        // in the town, and that hit started the self defense, which refuses the next duel.
+        foreach (var duelist in new[] { this.Requester, this.Opponent })
+        {
+            try
+            {
+                await duelist.MagicEffectList.ClearEffectsAfterDeathAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                duelist.Logger.LogError(ex, "Unexpected error when clearing the effects of a duelist.");
+            }
+        }
+
         foreach (var player in players)
         {
             try

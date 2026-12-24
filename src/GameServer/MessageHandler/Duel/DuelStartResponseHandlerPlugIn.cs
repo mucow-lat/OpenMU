@@ -43,7 +43,11 @@ internal class DuelStartResponseHandlerPlugIn : ISubPacketHandlerPlugIn
         var targetId = response.PlayerId;
         var targetName = response.PlayerName;
 
-        var target = await player.GetObservingPlayerWithIdAsync(targetId).ConfigureAwait(false);
+        // The requester may have walked out of sight in the meantime. The answer still has to reach it,
+        // otherwise both would stay in the requested duel.
+        var target = player.DuelRoom is { State: DuelState.DuelRequested } duelRoom && duelRoom.Opponent == player
+            ? duelRoom.Requester
+            : await player.GetObservingPlayerWithIdAsync(targetId).ConfigureAwait(false);
 
         if (target is null)
         {

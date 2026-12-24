@@ -8,6 +8,8 @@ using MUnique.OpenMU.DataModel.Configuration;
 using MUnique.OpenMU.GameLogic;
 using MUnique.OpenMU.GameLogic.Attributes;
 using MUnique.OpenMU.GameLogic.CastleSiege;
+using MUnique.OpenMU.GameLogic.GuildWar;
+using MUnique.OpenMU.GameLogic.PlayerActions.Skills;
 using MUnique.OpenMU.GameLogic.PlugIns;
 using MUnique.OpenMU.Interfaces;
 using MUnique.OpenMU.Pathfinding;
@@ -84,6 +86,54 @@ public class CastleSiegeFriendlyFireTests
         var hitInfo = await defender.AttackByAsync(attacker, null, false).ConfigureAwait(false);
 
         Assert.That(hitInfo, Is.Not.Null);
+    }
+
+    /// <summary>
+    /// Verifies that an area skill reaches the other sides of the battle, but neither the caster's own
+    /// side nor players without a side.
+    /// </summary>
+    [Test]
+    public async ValueTask AreaSkillReachesOnlyTheOpposingSidesAsync()
+    {
+        var fixture = await SiegeFixture.CreateAsync().ConfigureAwait(false);
+        var caster = await fixture.CreatePlayerAsync(1, CastleSiegeJoinSide.Attack1).ConfigureAwait(false);
+        var ally = await fixture.CreatePlayerAsync(2, CastleSiegeJoinSide.Attack1).ConfigureAwait(false);
+        var defender = await fixture.CreatePlayerAsync(3, CastleSiegeJoinSide.Defense).ConfigureAwait(false);
+        var spectator = await fixture.CreatePlayerAsync(4, CastleSiegeJoinSide.None).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(AreaSkillTargetSelector.IsAreaSplashTarget(caster, defender), Is.True);
+            Assert.That(AreaSkillTargetSelector.IsAreaSplashTarget(caster, ally), Is.False);
+            Assert.That(AreaSkillTargetSelector.IsAreaSplashTarget(caster, spectator), Is.False);
+            Assert.That(AreaSkillTargetSelector.IsAreaSplashTarget(caster, caster), Is.False);
+        });
+
+        fixture.Context.CurrentState = CastleSiegeState.End;
+        Assert.That(AreaSkillTargetSelector.IsAreaSplashTarget(caster, defender), Is.False, "Outside of the battle.");
+    }
+
+    /// <summary>
+    /// Verifies that an area skill reaches the enemies of a started guild war, and nobody else.
+    /// </summary>
+    [Test]
+    public async ValueTask AreaSkillReachesOnlyTheGuildWarEnemiesAsync()
+    {
+        var fixture = await SiegeFixture.CreateAsync().ConfigureAwait(false);
+        fixture.Context.CurrentState = CastleSiegeState.End;
+        var caster = await fixture.CreatePlayerAsync(1, CastleSiegeJoinSide.None).ConfigureAwait(false);
+        var mate = await fixture.CreatePlayerAsync(1, CastleSiegeJoinSide.None).ConfigureAwait(false);
+        var enemy = await fixture.CreatePlayerAsync(2, CastleSiegeJoinSide.None).ConfigureAwait(false);
+        var bystander = await fixture.CreatePlayerAsync(3, CastleSiegeJoinSide.None).ConfigureAwait(false);
+        var score = new GuildWarScore();
+        caster.GuildWarContext = new GuildWarContext(GuildWarType.Normal, score, GuildWarTeam.First, null) { State = GuildWarState.Started };
+        mate.GuildWarContext = new GuildWarContext(GuildWarType.Normal, score, GuildWarTeam.First, null) { State = GuildWarState.Started };
+        enemy.GuildWarContext = new GuildWarContext(GuildWarType.Normal, score, GuildWarTeam.Second, null) { State = GuildWarState.Started };
+
+        var skill = new Skill { Range = 5 };
+        var targets = AreaSkillTargetSelector.WhereAttackableByDefault([caster, mate, enemy, bystander], caster, skill).ToList();
+
+        Assert.That(targets, Is.EqualTo(new[] { enemy }));
     }
 
     private sealed class SiegeFixture

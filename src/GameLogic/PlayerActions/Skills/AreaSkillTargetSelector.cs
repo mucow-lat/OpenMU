@@ -6,6 +6,7 @@ namespace MUnique.OpenMU.GameLogic.PlayerActions.Skills;
 
 using System.Collections.Concurrent;
 using MUnique.OpenMU.DataModel.Configuration;
+using MUnique.OpenMU.GameLogic.CastleSiege;
 using MUnique.OpenMU.GameLogic.NPC;
 using MUnique.OpenMU.GameLogic.Views;
 using MUnique.OpenMU.Pathfinding;
@@ -186,9 +187,41 @@ public static class AreaSkillTargetSelector
     }
 
     /// <summary>
+    /// Whether an area skill may hit this object without it being the one aimed at, as the original
+    /// CSkillManager::CheckSkillTarget: monsters yes; players (and summons, by their owner) only the
+    /// caster's duel opponent, the enemies of a started guild war and the other sides of a Castle Siege
+    /// battle. Party members and bystanders are spared.
+    /// </summary>
+    /// <param name="caster">The caster.</param>
+    /// <param name="candidate">The object in the area.</param>
+    /// <returns><c>true</c> if the area may hit it.</returns>
+    internal static bool IsAreaSplashTarget(Player caster, IAttackable candidate)
+    {
+        if (candidate == caster)
+        {
+            return false;
+        }
+
+        var owner = candidate switch
+        {
+            Player p => p,
+            Monster { SummonedBy: { } summoner } => summoner,
+            _ => null,
+        };
+
+        if (owner is null)
+        {
+            return candidate is Monster;
+        }
+
+        return IsAreaSplashEnemy(caster, owner);
+    }
+
+    /// <summary>
     /// Applies the filters which every implicit area target must pass: not the
-    /// attacker, no safezone, active, no summoned monsters, skill restrictions,
-    /// and players only when the configuration allows hitting them.
+    /// attacker, no safezone, active, skill restrictions. MuCow: players and summons
+    /// only as <see cref="IsAreaSplashTarget"/> says, unless the configuration
+    /// allows hitting every player.
     /// </summary>
     /// <param name="candidates">The candidates.</param>
     /// <param name="player">The attacking player.</param>
@@ -200,9 +233,39 @@ public static class AreaSkillTargetSelector
             .Where(a => a != player)
             .Where(a => !a.IsAtSafezone())
             .Where(a => a.IsActive())
-            .Where(a => a is not Monster { SummonedBy: not null })
-            .Where(a => a.CheckSkillTargetRestrictions(player, skill))
-            .Where(a => player.GameContext.Configuration.AreaSkillHitsPlayer || a is not Player);
+            .Where(a => a is not (Player or Monster { SummonedBy: not null })
+                        || (a is Player && player.GameContext.Configuration.AreaSkillHitsPlayer)
+                        || IsAreaSplashTarget(player, a))
+            .Where(a => a.CheckSkillTargetRestrictions(player, skill));
+    }
+
+    private static bool IsAreaSplashEnemy(Player caster, Player other)
+    {
+        if (other == caster)
+        {
+            return false;
+        }
+
+        // DuelRoom.Opponent is the invited player for both duelists, so ask the room. A spectator is in
+        // the room too, so both have to be duelists.
+        if (caster.DuelRoom is { State: DuelState.DuelStarted } room && room.IsDuelist(caster) && room.IsDuelist(other))
+        {
+            return true;
+        }
+
+        if (caster.GuildWarContext is { State: GuildWar.GuildWarState.Started } war
+            && other.GuildWarContext is { State: GuildWar.GuildWarState.Started } enemyWar
+            && enemyWar.Score == war.Score
+            && enemyWar.Team != war.Team)
+        {
+            return true;
+        }
+
+        // The battle's context is only looked up on the siege map.
+        return caster.GameContext.Configuration.CastleSiegeConfiguration?.CastleSiegeMapDefinition is { } siegeMap
+            && caster.CurrentMap?.Definition.Number == siegeMap.Number
+            && CastleSiegeContextResolver.GetContext(caster) is { } siege
+            && siege.AreOnOpposingSides(caster, other);
     }
 
     private static IEnumerable<IAttackable> GetTargetsInRange(Player player, Point targetAreaCenter, Skill skill, byte rotation)

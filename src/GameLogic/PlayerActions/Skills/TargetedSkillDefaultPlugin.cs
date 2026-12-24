@@ -25,47 +25,6 @@ public class TargetedSkillDefaultPlugin : TargetedSkillPluginBase
     /// </summary>
     private const int WalkingBucketMargin = 16;
 
-    /// <summary>
-    /// Whether the area around a player target may hit this object, as the original
-    /// CSkillManager::CheckSkillTarget: monsters yes; players (and summons, by their owner) only
-    /// the caster's duel opponent or enemies of a started guild war.
-    /// </summary>
-    private static bool IsAreaSplashTarget(Player caster, IAttackable candidate)
-    {
-        if (candidate == caster)
-        {
-            return false;
-        }
-
-        var owner = candidate switch
-        {
-            Player p => p,
-            Monster { SummonedBy: { } summoner } => summoner,
-            _ => null,
-        };
-
-        if (owner is null)
-        {
-            return candidate is Monster;
-        }
-
-        if (owner == caster)
-        {
-            return false;
-        }
-
-        // DuelRoom.Opponent is the invited player for both duelists, so ask the room.
-        if (caster.DuelRoom is { State: DuelState.DuelStarted } room && room.IsDuelist(owner))
-        {
-            return true;
-        }
-
-        return caster.GuildWarContext is { State: GuildWar.GuildWarState.Started } war
-            && owner.GuildWarContext is { State: GuildWar.GuildWarState.Started } enemyWar
-            && enemyWar.Score == war.Score
-            && enemyWar.Team != war.Team;
-    }
-
     private static readonly Dictionary<short, short> SummonSkillToMonsterMapping = new()
     {
         { 30, 26 }, // Goblin
@@ -276,7 +235,7 @@ public class TargetedSkillDefaultPlugin : TargetedSkillPluginBase
                     // MuCow: as the original (CSkillManager::CheckSkillTarget), the area around a player target
                     // only hits other players who are the caster's duel opponent or guild war enemies, and
                     // their summons; party members and bystanders are spared. The clicked target is always hit.
-                    return targetsOfTarget.Where(a => a == targetedTarget || IsAreaSplashTarget(player, a));
+                    return targetsOfTarget.Where(a => a == targetedTarget || AreaSkillTargetSelector.IsAreaSplashTarget(player, a));
                 }
 
                 return targetsOfTarget;

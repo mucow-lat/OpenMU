@@ -30,10 +30,11 @@ public class ItemCraftAction
     public static Action<Player, CraftingResult>? Mixed { get; set; }
 
     /// <summary>
-    /// Gets or sets what is called after a mix that succeeded, with the item it made or upgraded, e.g. for
-    /// a plugin that tells the world about the big ones; null for nothing.
+    /// Gets or sets what is called after a mix that succeeded, with the item it made or changed and the
+    /// mix (some, like the Harmony restoration, return the same item at the same level), e.g. for a plugin
+    /// that tells the world about the big ones; null for nothing.
     /// </summary>
-    public static Func<Player, Item, ValueTask>? Succeeded { get; set; }
+    public static Func<Player, Item, ItemCrafting, ValueTask>? Succeeded { get; set; }
 
     /// <summary>
     /// Mixes the items at the currently opened crafting NPC.
@@ -78,7 +79,7 @@ public class ItemCraftAction
         {
             try
             {
-                await succeeded(player, crafted).ConfigureAwait(false);
+                await succeeded(player, crafted, crafting).ConfigureAwait(false);
             }
             catch (Exception ex)
             {

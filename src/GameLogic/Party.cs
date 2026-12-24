@@ -82,11 +82,18 @@ public sealed class Party : AsyncDisposable
     /// Adds a new member to the party.
     /// </summary>
     /// <param name="newMember">The member to add.</param>
-    /// <returns>True if the member was added successfully; false if the party is full.</returns>
+    /// <returns>True if the member was added successfully; false if the party is full or the player isn't in the game anymore.</returns>
     public async ValueTask<bool> AddAsync(IPartyMember newMember)
     {
         lock (this._writeLock)
         {
+            if (newMember is Player { SelectedCharacter: null })
+            {
+                // The player left the game, e.g. between inviting and the answer. It wouldn't leave the
+                // party anymore and would keep a slot without a name.
+                return false;
+            }
+
             if (this._partyMembers.Length >= this._maxPartySize)
             {
                 return false;
