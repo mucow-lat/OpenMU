@@ -32,6 +32,13 @@ public sealed class ItemBoxDroppedPlugIn : IItemDropPlugIn
     /// </summary>
     public static Action<Player, Item, Item?, int, uint?>? Opened { get; set; }
 
+    /// <summary>
+    /// How long only who opened the box can pick up what it gave (MuCow, 2026-12-27: the drop had no owners,
+    /// so anybody standing by took it, e.g. the Gemstones of a Box of Kundun; stackable items skip even
+    /// the usual priority of the owner). After this time anybody can take it, like a boss' reward.
+    /// </summary>
+    private static readonly TimeSpan OwnersOnlyFor = TimeSpan.FromSeconds(30);
+
     /// <inheritdoc />
     public async ValueTask HandleItemDropAsync(Player player, Item sourceItem, Point target, ItemDropArguments cancelArgs)
     {
@@ -60,7 +67,8 @@ public sealed class ItemBoxDroppedPlugIn : IItemDropPlugIn
 
         if (item is not null)
         {
-            var droppedItem = new DroppedItem(item, player.Position, player.CurrentMap!, player);
+            var owners = player.GetAsEnumerable().ToList();
+            var droppedItem = new DroppedItem(item, player.Position, player.CurrentMap!, player, owners) { OwnersOnly = true, OwnersOnlyFor = OwnersOnlyFor };
             await player.CurrentMap!.AddAsync(droppedItem).ConfigureAwait(false);
 
             var count = ItemCount?.Invoke(sourceItem, item) ?? 1;
@@ -68,7 +76,7 @@ public sealed class ItemBoxDroppedPlugIn : IItemDropPlugIn
             {
                 var copy = new TemporaryItem();
                 copy.AssignValues(item);
-                await player.CurrentMap!.AddAsync(new DroppedItem(copy, player.Position, player.CurrentMap!, player)).ConfigureAwait(false);
+                await player.CurrentMap!.AddAsync(new DroppedItem(copy, player.Position, player.CurrentMap!, player, owners) { OwnersOnly = true, OwnersOnlyFor = OwnersOnlyFor }).ConfigureAwait(false);
             }
         }
 

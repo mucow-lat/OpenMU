@@ -436,9 +436,11 @@ public sealed class Party : AsyncDisposable
                                    * (attributes[Stats.ExperienceRate] + attributes[Stats.BonusExperienceRate]);
         var normalExperience = await ApplyExperienceCalculationPlugInsAsync(player, killed, false, calculatedExperience).ConfigureAwait(false);
 
+        // At the maximum level this adds nothing, but it tells the client about the kill
+        // (ExperienceType.MaxLevelReached), as a solo kill does.
+        await player.AddExperienceAsync(normalExperience, killed).ConfigureAwait(false);
         if (!isAtMaxLevel)
         {
-            await player.AddExperienceAsync(normalExperience, killed).ConfigureAwait(false);
             await NotifyGainedExperienceAsync(player, normalExperience, killed, false).ConfigureAwait(false);
         }
 
