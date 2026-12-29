@@ -216,6 +216,20 @@ public class GuildServer : IGuildServer
     }
 
     /// <inheritdoc />
+    public async ValueTask<bool> TransferGuildMasterAsync(uint guildId, string newMasterName)
+    {
+        try
+        {
+            return await this._daprClient.InvokeMethodAsync<GuildMasterTransferArguments, bool>(this._targetAppId, GetMethodName(nameof(this.TransferGuildMasterAsync)), new GuildMasterTransferArguments(guildId, newMasterName)).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            this._logger.LogError(ex, "Unexpected error when sending a guild hand-over.");
+            return false;
+        }
+    }
+
+    /// <inheritdoc />
     public ValueTask PlayerEnteredGameAsync(Guid characterId, string characterName, byte serverId)
     {
         // Handled by EventPublisher, through pub/sub component.

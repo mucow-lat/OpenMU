@@ -155,7 +155,7 @@ public class TradeTest
         var itemMoveAction = new MoveItemAction();
         await itemMoveAction.MoveItemAsync(trader1, 20, Storages.Inventory, 0, Storages.Trade).ConfigureAwait(false);
         await itemMoveAction.MoveItemAsync(trader1, 21, Storages.Inventory, 2, Storages.Trade).ConfigureAwait(false);
-        Assert.That(trader1.TemporaryStorage!.Items.First(), Is.SameAs(item1));
+        Assert.That(trader1.TradeStorage!.Items.First(), Is.SameAs(item1));
 
         var tradeButtonHandler = new TradeButtonAction();
         await tradeButtonHandler.TradeButtonChangedAsync(trader1, TradeButtonState.Checked).ConfigureAwait(false);
@@ -194,7 +194,7 @@ public class TradeTest
         var itemMoveAction = new MoveItemAction();
         await itemMoveAction.MoveItemAsync(trader1, 20, Storages.Inventory, 0, Storages.Trade).ConfigureAwait(false);
         await itemMoveAction.MoveItemAsync(trader1, 21, Storages.Inventory, 2, Storages.Trade).ConfigureAwait(false);
-        Assert.That(trader1.TemporaryStorage!.Items.First(), Is.SameAs(item1));
+        Assert.That(trader1.TradeStorage!.Items.First(), Is.SameAs(item1));
 
         // Accept the trade on both ends
         var tradeButtonHandler = new TradeButtonAction();
@@ -270,6 +270,7 @@ public class TradeTest
         var temporaryStorage = new Mock<IStorage>();
         temporaryStorage.Setup(t => t.Items).Returns(new List<Item>());
         trader.Setup(t => t.TemporaryStorage).Returns(temporaryStorage.Object);
+        trader.Setup(t => t.TradeStorage).Returns(temporaryStorage.Object);
         trader.Setup(t => t.ViewPlugIns).Returns(new MockViewPlugInContainer());
 
         var contextMock = new Mock<IPlayerContext>();

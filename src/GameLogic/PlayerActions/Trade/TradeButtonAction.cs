@@ -57,9 +57,9 @@ public class TradeButtonAction : BaseTradeAction
 
     private static async ValueTask<bool> TryAddItemsOfTradingPartnerAsync(ITrader trader)
     {
-        if (trader.TradingPartner?.TemporaryStorage?.Items.Any() ?? false)
+        if (trader.TradingPartner?.TradeStorage?.Items.Any() ?? false)
         {
-            return await trader.Inventory!.TryTakeAllAsync(trader.TradingPartner.TemporaryStorage!).ConfigureAwait(false);
+            return await trader.Inventory!.TryTakeAllAsync(trader.TradingPartner.TradeStorage!).ConfigureAwait(false);
         }
 
         return true;
@@ -78,11 +78,10 @@ public class TradeButtonAction : BaseTradeAction
         }
 
         using var itemContext = trader.GameContext.PersistenceContextProvider.CreateNewTradeContext();
-        var traderItems = trader.TemporaryStorage!.Items.ToList();
-        var tradePartnerItems = tradingPartner.TemporaryStorage!.Items.ToList();
+        var traderItems = trader.TradeStorage!.Items.ToList();
+        var tradePartnerItems = tradingPartner.TradeStorage!.Items.ToList();
 
-        // Checked here, and not only when an item is moved into the trade: the temporary storage
-        // is shared with other windows (e.g. the chaos machine), so it may already contain items.
+        // Checked here too, and not only when an item is moved into the trade.
         // Both are checked, so that each trader gets the message about their own items.
         var traderItemsAreTradable = await this.CheckItemsAreTradableAsync(trader, traderItems).ConfigureAwait(false);
         var partnerItemsAreTradable = await this.CheckItemsAreTradableAsync(tradingPartner, tradePartnerItems).ConfigureAwait(false);

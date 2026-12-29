@@ -292,6 +292,64 @@ public class GuildServer : IGuildServer
         }
     }
 
+    /// <inheritdoc/>
+    public async ValueTask<bool> TransferGuildMasterAsync(uint guildId, string newMasterName)
+    {
+        try
+        {
+            if (this.GetGuildContainer(guildId, newMasterName) is not { } guild
+                || this.FindGuildMember(guild, guildId, newMasterName) is not { } newMaster)
+            {
+                return false;
+            }
+
+            if (newMaster.Status == GuildPosition.GuildMaster)
+            {
+                this._logger.LogWarning("Guild {GuildId} member {CharacterName} is the guild master already, so the guild can't be handed over to it.", guildId, newMasterName);
+                return false;
+            }
+
+            var previousMaster = guild.Guild.Members.FirstOrDefault(m => m.Status == GuildPosition.GuildMaster);
+            if (previousMaster is null)
+            {
+                this._logger.LogWarning("Guild {GuildId} has no guild master, so it can't be handed over to {CharacterName}.", guildId, newMasterName);
+                return false;
+            }
+
+            // Both changes go in one save: a guild with two guild masters or with none must never be stored.
+            var previousRole = newMaster.Status;
+            previousMaster.Status = GuildPosition.NormalMember;
+            newMaster.Status = GuildPosition.GuildMaster;
+            bool saved;
+            try
+            {
+                saved = await guild.DatabaseContext.SaveChangesAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                saved = false;
+                this._logger.LogError(ex, "Error when saving the hand-over of guild {GuildId} to {CharacterName}.", guildId, newMasterName);
+            }
+
+            if (!saved)
+            {
+                // Restore the staged values: otherwise the next save of this guild would commit them silently.
+                previousMaster.Status = GuildPosition.GuildMaster;
+                newMaster.Status = previousRole;
+                return false;
+            }
+
+            await this.PublishPositionAsync(guildId, guild, previousMaster.Id, GuildPosition.NormalMember).ConfigureAwait(false);
+            await this.PublishPositionAsync(guildId, guild, newMaster.Id, GuildPosition.GuildMaster).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            this._logger.LogError(ex, "Error when handing over a guild.");
+            return false;
+        }
+    }
+
     /// <inheritdoc />
     public async ValueTask PlayerEnteredGameAsync(Guid characterId, string characterName, byte serverId)
     {
@@ -1141,6 +1199,29 @@ public class GuildServer : IGuildServer
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Applies an already saved position to the runtime member list and publishes it to the game
+    /// server of the member, if it is online. Offline members pick it up at their next login.
+    /// </summary>
+    /// <param name="guildId">The runtime guild identifier.</param>
+    /// <param name="guild">The guild container.</param>
+    /// <param name="characterId">The identifier of the member.</param>
+    /// <param name="role">The saved role.</param>
+    private async ValueTask PublishPositionAsync(uint guildId, GuildContainer guild, Guid characterId, GuildPosition role)
+    {
+        if (!guild.Members.TryGetValue(characterId, out var listEntry))
+        {
+            this._logger.LogWarning("Guild {GuildId} member {CharacterId} position was saved, but no runtime entry exists, so it is not published.", guildId, characterId);
+            return;
+        }
+
+        listEntry.PlayerPosition = role;
+        if (listEntry.PlayerName is not null && listEntry.ServerId != OfflineServerId)
+        {
+            await this._changePublisher.AssignGuildToPlayerAsync(listEntry.ServerId, listEntry.PlayerName, new GuildMemberStatus(guildId, role)).ConfigureAwait(false);
+        }
     }
 
     /// <summary>

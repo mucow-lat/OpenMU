@@ -292,6 +292,84 @@ public class GuildServerTest : GuildTestBase
     }
 
     /// <summary>
+    /// Tests that handing the guild over swaps the guild master, in the database and for both players.
+    /// </summary>
+    [Test]
+    public async ValueTask TransferGuildMasterSwapsMasterAsync()
+    {
+        const byte serverId = 1;
+        const string testMemberName = "TestMember";
+        var memberId = Guid.NewGuid();
+        await this.GuildServer.PlayerEnteredGameAsync(this.GuildMaster.Id, this.GuildMaster.Name, serverId).ConfigureAwait(false);
+        var guildId = await this.GuildServer.GetGuildIdByNameAsync(GuildName).ConfigureAwait(false);
+        await this.GuildServer.CreateGuildMemberAsync(guildId, memberId, testMemberName, GuildPosition.AssistantMaster, serverId).ConfigureAwait(false);
+
+        var result = await this.GuildServer.TransferGuildMasterAsync(guildId, testMemberName).ConfigureAwait(false);
+
+        var list = await this.GuildServer.GetGuildListAsync(guildId).ConfigureAwait(false);
+        var newMasterPosition = await this.GuildServer.GetGuildPositionAsync(memberId).ConfigureAwait(false);
+        var previousMasterPosition = await this.GuildServer.GetGuildPositionAsync(this.GuildMaster.Id).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result, Is.True);
+            Assert.That(newMasterPosition, Is.EqualTo(GuildPosition.GuildMaster));
+            Assert.That(previousMasterPosition, Is.EqualTo(GuildPosition.NormalMember));
+            Assert.That(list.Count(m => m.PlayerPosition == GuildPosition.GuildMaster), Is.EqualTo(1));
+            Assert.That(list.First(m => m.PlayerName == testMemberName).PlayerPosition, Is.EqualTo(GuildPosition.GuildMaster));
+        });
+        this.GameServer1.Verify(g => g.AssignGuildToPlayerAsync(testMemberName, It.Is<GuildMemberStatus>(s => s.Position == GuildPosition.GuildMaster)), Times.Once);
+        this.GameServer1.Verify(g => g.AssignGuildToPlayerAsync(this.GuildMaster.Name, It.Is<GuildMemberStatus>(s => s.Position == GuildPosition.NormalMember)), Times.Once);
+    }
+
+    /// <summary>
+    /// Tests that the guild can be handed over to an offline member, who is not told until its login.
+    /// </summary>
+    [Test]
+    public async ValueTask TransferGuildMasterToOfflineMemberAsync()
+    {
+        const byte serverId = 1;
+        const string testMemberName = "TestMember";
+        var memberId = Guid.NewGuid();
+        await this.GuildServer.PlayerEnteredGameAsync(this.GuildMaster.Id, this.GuildMaster.Name, serverId).ConfigureAwait(false);
+        var guildId = await this.GuildServer.GetGuildIdByNameAsync(GuildName).ConfigureAwait(false);
+        await this.GuildServer.CreateGuildMemberAsync(guildId, memberId, testMemberName, GuildPosition.NormalMember, serverId).ConfigureAwait(false);
+        await this.GuildServer.GuildMemberLeftGameAsync(guildId, memberId, serverId).ConfigureAwait(false);
+        this.GameServer1.Invocations.Clear();
+
+        var result = await this.GuildServer.TransferGuildMasterAsync(guildId, testMemberName).ConfigureAwait(false);
+
+        var newMasterPosition = await this.GuildServer.GetGuildPositionAsync(memberId).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result, Is.True);
+            Assert.That(newMasterPosition, Is.EqualTo(GuildPosition.GuildMaster));
+        });
+        this.GameServer1.Verify(g => g.AssignGuildToPlayerAsync(testMemberName, It.IsAny<GuildMemberStatus>()), Times.Never);
+    }
+
+    /// <summary>
+    /// Tests that the guild is not handed over to someone who is not a member, nor to its own guild master.
+    /// </summary>
+    [Test]
+    public async ValueTask TransferGuildMasterRefusesNonMemberAndMasterAsync()
+    {
+        const byte serverId = 1;
+        await this.GuildServer.PlayerEnteredGameAsync(this.GuildMaster.Id, this.GuildMaster.Name, serverId).ConfigureAwait(false);
+        var guildId = await this.GuildServer.GetGuildIdByNameAsync(GuildName).ConfigureAwait(false);
+
+        var toNobody = await this.GuildServer.TransferGuildMasterAsync(guildId, "Nobody").ConfigureAwait(false);
+        var toItself = await this.GuildServer.TransferGuildMasterAsync(guildId, this.GuildMaster.Name).ConfigureAwait(false);
+
+        var masterPosition = await this.GuildServer.GetGuildPositionAsync(this.GuildMaster.Id).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(toNobody, Is.False);
+            Assert.That(toItself, Is.False);
+            Assert.That(masterPosition, Is.EqualTo(GuildPosition.GuildMaster));
+        });
+    }
+
+    /// <summary>
     /// Tests that a position change for an offline member is persisted but not published.
     /// </summary>
     [Test]

@@ -135,7 +135,7 @@ public class ItemRuleFlagsTests
 
         // Not moved in by MoveItemAction, which would refuse it.
         var notTradable = CreateItem(definition => definition.IsTradable = false);
-        await trader1.TemporaryStorage!.AddItemAsync(0, notTradable).ConfigureAwait(false);
+        await trader1.TradeStorage!.AddItemAsync(0, notTradable).ConfigureAwait(false);
 
         var buttonAction = new TradeButtonAction();
         await buttonAction.TradeButtonChangedAsync(trader1, TradeButtonState.Checked).ConfigureAwait(false);

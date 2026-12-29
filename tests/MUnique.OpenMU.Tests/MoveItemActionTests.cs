@@ -281,7 +281,7 @@ public class MoveItemActionTests
         await action.MoveItemAsync(trader1, 21, Storages.Inventory, 1, Storages.Trade).ConfigureAwait(false);
 
         Assert.That(trader1.Inventory.GetItem(21), Is.SameAs(blockedMoveItem));
-        Assert.That(trader1.TemporaryStorage!.GetItem(1), Is.Null);
+        Assert.That(trader1.TradeStorage!.GetItem(1), Is.Null);
     }
 
     /// <summary>
@@ -335,8 +335,8 @@ public class MoveItemActionTests
         await action.MoveItemAsync(trader1, 21, Storages.Inventory, 1, Storages.Trade).ConfigureAwait(false);
 
         Assert.That(trader1.Inventory.GetItem(20), Is.SameAs(notTradable));
-        Assert.That(trader1.TemporaryStorage!.GetItem(0), Is.Null);
-        Assert.That(trader1.TemporaryStorage.GetItem(1), Is.SameAs(tradable));
+        Assert.That(trader1.TradeStorage!.GetItem(0), Is.Null);
+        Assert.That(trader1.TradeStorage.GetItem(1), Is.SameAs(tradable));
     }
 
     /// <summary>

@@ -173,6 +173,16 @@ public class GuildServerController : ControllerBase
     }
 
     /// <summary>
+    /// Hands the guild over to another of its members.
+    /// </summary>
+    /// <param name="data">The hand-over arguments.</param>
+    [HttpPost(nameof(IGuildServer.TransferGuildMasterAsync))]
+    public ValueTask<bool> TransferGuildMasterAsync([FromBody] GuildMasterTransferArguments data)
+    {
+        return this._guildServer.TransferGuildMasterAsync(data.GuildId, data.NewMasterName);
+    }
+
+    /// <summary>
     /// Gets the guild member list.
     /// </summary>
     /// <param name="guildId">The guild identifier.</param>

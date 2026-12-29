@@ -43,6 +43,23 @@ public class MoveItemAction
     {
         if (!this.IsMoveAllowed(player, fromStorage, toStorage))
         {
+            if (fromStorage != Storages.Inventory || toStorage != Storages.Inventory)
+            {
+                // MuWeb: the client only offers a move its window allows, so one refused here means the
+                // server left that window behind the client's back. Without this line nothing told why a
+                // player couldn't take its items out of the chaos machine.
+                player.Logger.LogWarning(
+                    "Item move refused: {Player} from {From} slot {FromSlot} to {To} slot {ToSlot}; state {State}, opened NPC {Npc}, trading partner {Partner}.",
+                    player.Name,
+                    fromStorage,
+                    fromSlot,
+                    toStorage,
+                    toSlot,
+                    player.PlayerState.CurrentState,
+                    player.OpenedNpc?.Definition.Number,
+                    player.TradingPartner?.Name);
+            }
+
             await player.InvokeViewPlugInAsync<IItemMoveFailedPlugIn>(p => p.ItemMoveFailedAsync(null)).ConfigureAwait(false);
             return;
         }
@@ -54,6 +71,19 @@ public class MoveItemAction
         if (item is null)
         {
             // Item not found
+            if (fromStorage != Storages.Inventory)
+            {
+                player.Logger.LogWarning(
+                    "Item move refused: {Player} has no item at {From} slot {FromSlot} (to {To} slot {ToSlot}); state {State}, opened NPC {Npc}.",
+                    player.Name,
+                    fromStorage,
+                    fromSlot,
+                    toStorage,
+                    toSlot,
+                    player.PlayerState.CurrentState,
+                    player.OpenedNpc?.Definition.Number);
+            }
+
             await player.InvokeViewPlugInAsync<IItemMoveFailedPlugIn>(p => p.ItemMoveFailedAsync(null)).ConfigureAwait(false);
             return;
         }
@@ -207,16 +237,16 @@ public class MoveItemAction
         await player.InvokeViewPlugInAsync<Views.Inventory.IItemMovedPlugIn>(p => p.ItemMovedAsync(item, toSlot, toStorage)).ConfigureAwait(false);
         var isTradeOngoing = player.PlayerState.CurrentState == PlayerState.TradeOpened
                              || player.PlayerState.CurrentState == PlayerState.TradeButtonPressed;
-        var isItemMovedToOrFromTrade = toItemStorage == player.TemporaryStorage || fromItemStorage == player.TemporaryStorage;
+        var isItemMovedToOrFromTrade = toItemStorage == player.TradeStorage || fromItemStorage == player.TradeStorage;
         if (isTradeOngoing && isItemMovedToOrFromTrade && player.TradingPartner is Player tradingPartner)
         {
             // When Trading, send update to Trading-Partner
-            if (fromItemStorage == player.TemporaryStorage)
+            if (fromItemStorage == player.TradeStorage)
             {
                 await tradingPartner.InvokeViewPlugInAsync<ITradeItemDisappearPlugIn>(p => p.TradeItemDisappearAsync(fromSlot, item)).ConfigureAwait(false);
             }
 
-            if (toItemStorage == player.TemporaryStorage)
+            if (toItemStorage == player.TradeStorage)
             {
                 await tradingPartner.InvokeViewPlugInAsync<ITradeItemAppearPlugIn>(p => p.TradeItemAppearAsync(toSlot, item)).ConfigureAwait(false);
             }
@@ -267,6 +297,10 @@ public class MoveItemAction
                 result = new StorageInfo(player.Vault, warehouseRows, 0, (byte)warehouseSize);
                 break;
             case Storages.Trade:
+                result = player.TradeStorage is { } tradeStorage
+                    ? new StorageInfo(tradeStorage, TemporaryStorageRows, 0, TemporaryStorageSize)
+                    : null;
+                break;
             case Storages.ChaosMachine:
             case Storages.PetTrainer:
             case Storages.Refinery:

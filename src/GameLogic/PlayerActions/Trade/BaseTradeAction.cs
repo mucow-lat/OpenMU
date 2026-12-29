@@ -38,6 +38,20 @@ public class BaseTradeAction
     protected async ValueTask CancelTradeAsync(ITrader trader, bool checkState = true)
     {
         CancelledTrades.Add(1);
+        if (trader.PlayerState.CurrentState == PlayerState.NpcDialogOpened)
+        {
+            // MuWeb: a dialog is no trade. Going on would take the player out of its dialog behind its
+            // back (the client keeps the window open, and every move of an item out of it is refused).
+            // Only the link of a trade which never came to be is dropped.
+            trader.Logger.LogWarning(
+                "Trade cancel of {Trader} while it has an NPC dialog open (partner: {Partner}); only the link to the partner was dropped.",
+                trader.Name,
+                trader.TradingPartner?.Name);
+            trader.TradingPartner = null;
+            trader.TradingMoney = 0;
+            return;
+        }
+
         await using (var context = await trader.PlayerState.TryBeginAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false))
         {
             if (checkState && !context.Allowed)
@@ -89,7 +103,9 @@ public class BaseTradeAction
     {
         trader.TradingPartner = null;
         trader.BackupInventory = null;
-        trader.TemporaryStorage!.Clear();
+
+        // The storage of the trade alone: the items of a crafting window are in another one.
+        trader.TradeStorage?.Clear();
     }
 
     /// <summary>

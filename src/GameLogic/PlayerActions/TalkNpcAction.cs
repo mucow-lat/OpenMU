@@ -60,6 +60,13 @@ public class TalkNpcAction
         {
             await this.ShowDialogOfOpenedNpcAsync(player).ConfigureAwait(false);
         }
+
+        if (npcStats.ItemCraftings.Any() && player.TemporaryStorage?.Items.ToList() is { Count: > 0 } leftItems)
+        {
+            // MuWeb: items which didn't fit into the inventory when the window closed are still in it.
+            // The client is told, otherwise it shows an empty window over a full one.
+            await player.InvokeViewPlugInAsync<IShowMerchantStoreItemListPlugIn>(p => p.ShowMerchantStoreItemListAsync(leftItems, StoreKind.ChaosMachine)).ConfigureAwait(false);
+        }
     }
 
     /// <summary>

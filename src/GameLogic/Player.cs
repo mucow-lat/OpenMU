@@ -520,6 +520,15 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// <inheritdoc/>
     public IStorage? TemporaryStorage => this._storages.TemporaryStorage;
 
+    /// <inheritdoc/>
+    public IStorage? TradeStorage => this._storages.TradeStorage;
+
+    /// <summary>
+    /// Returns the items left in the window of a crafting NPC to the inventory.
+    /// </summary>
+    /// <returns>How many items went back, and the ones which didn't fit and stay in the window.</returns>
+    public ValueTask<(int Returned, IList<Item> Left)> ReturnCraftingItemsAsync() => this._storages.ReturnCraftingItemsAsync();
+
     /// <summary>
     /// Gets or sets the vault.
     /// </summary>

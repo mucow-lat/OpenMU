@@ -57,8 +57,8 @@ public class PetInfoRequestAction
                 player.LastRequestedPlayerStore?.TryGetTarget(out var targetPlayer) ?? false
                     ? targetPlayer.ShopStorage
                     : null,
-            PetStorageLocation.TradeOwn => player.TemporaryStorage,
-            PetStorageLocation.TradeOther => player.TradingPartner?.TemporaryStorage,
+            PetStorageLocation.TradeOwn => player.TradeStorage,
+            PetStorageLocation.TradeOther => player.TradingPartner?.TradeStorage,
             PetStorageLocation.Vault => player.Vault,
             _ => null,
         };

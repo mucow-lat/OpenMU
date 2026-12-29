@@ -44,9 +44,14 @@ public interface ITrader : IWorldObserver
     IInventoryStorage? Inventory { get; }
 
     /// <summary>
-    /// Gets the temporary storage, which holds the items of the trade.
+    /// Gets the temporary storage, which holds the items put into the window of a crafting NPC.
     /// </summary>
     IStorage? TemporaryStorage { get; }
+
+    /// <summary>
+    /// Gets the storage which holds the items offered in the trade.
+    /// </summary>
+    IStorage? TradeStorage { get; }
 
     /// <summary>
     /// Gets or sets the backup inventory.

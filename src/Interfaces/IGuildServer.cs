@@ -194,6 +194,16 @@ public interface IGuildServer
     ValueTask<bool> ChangeGuildMemberPositionByNameAsync(uint guildId, string characterName, GuildPosition role, int masterTotalLevel);
 
     /// <summary>
+    /// Hands the guild over to another of its members: this member becomes the guild master and the
+    /// previous guild master a normal member, both saved at once, so that the guild never has two
+    /// guild masters or none. The member may be offline.
+    /// </summary>
+    /// <param name="guildId">The guild identifier.</param>
+    /// <param name="newMasterName">The name of the member who gets the guild.</param>
+    /// <returns><c>true</c> if the guild was handed over; otherwise, <c>false</c>.</returns>
+    ValueTask<bool> TransferGuildMasterAsync(uint guildId, string newMasterName);
+
+    /// <summary>
     /// Notifies the guild server that a player (potential guild member) entered the game.
     /// </summary>
     /// <param name="characterId">The character identifier.</param>
